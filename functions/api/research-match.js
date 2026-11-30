@@ -14,7 +14,7 @@ function normalize(name) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    ..replace(/\b(fc|cf|sc|afc|club|osc|aj)\b/g, "")
+    .replace(/\b(fc|cf|sc|afc|club|osc|aj)\b/g, "")
     .replace(/[^a-z0-9]/g, "");
 }
 
@@ -31,7 +31,10 @@ export async function onRequest({ request, env }) {
   }
 
   if (request.method !== "GET") {
-    return json({ success: false, error: "GET requests only." }, 405);
+    return json({
+      success: false,
+      error: "GET requests only."
+    }, 405);
   }
 
   const access = await requirePremium(request, env);
@@ -57,8 +60,12 @@ export async function onRequest({ request, env }) {
   const away = url.searchParams.get("away");
   const date = url.searchParams.get("date");
 
-  if (!home || !away || !date ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+  if (
+    !home ||
+    !away ||
+    !date ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date)
+  ) {
     return json({
       success: false,
       error: "Home team, away team and date are required."
@@ -67,21 +74,26 @@ export async function onRequest({ request, env }) {
 
   try {
     const cache = caches.default;
+
     const cacheKey = new Request(
       `${url.origin}/api/research-match?home=${encodeURIComponent(home)}&away=${encodeURIComponent(away)}&date=${date}`
     );
 
     const cached = await cache.match(cacheKey);
+
     if (cached) {
       return new Response(cached.body, {
         status: cached.status,
-        headers: { "Content-Type": "application/json" }
+        headers: {
+          "Content-Type": "application/json"
+        }
       });
     }
 
     const apiUrl = new URL(
       "https://v3.football.api-sports.io/fixtures"
     );
+
     apiUrl.searchParams.set("date", date);
 
     const response = await fetch(apiUrl, {
@@ -92,8 +104,10 @@ export async function onRequest({ request, env }) {
 
     const data = await response.json();
 
-    if (!response.ok ||
-        (data.errors && Object.keys(data.errors).length)) {
+    if (
+      !response.ok ||
+      (data.errors && Object.keys(data.errors).length)
+    ) {
       return json({
         success: false,
         error: data.errors || "API-Football request failed."
@@ -127,15 +141,15 @@ export async function onRequest({ request, env }) {
       competition: candidates[0].league.name
     };
 
-    await cache.put(cacheKey, new Response(
-      JSON.stringify(result),
-      {
+    await cache.put(
+      cacheKey,
+      new Response(JSON.stringify(result), {
         headers: {
           "Content-Type": "application/json",
           "Cache-Control": "public, max-age=21600"
         }
-      }
-    ));
+      })
+    );
 
     return json(result);
 
