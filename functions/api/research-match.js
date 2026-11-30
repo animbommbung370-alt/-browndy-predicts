@@ -1,94 +1,127 @@
 import { requirePremium } from "./premium.js";
 
-const ALLOWED_SECTIONS = {
-  fixture: (id) => `/fixtures?id=${id}`,
-  statistics: (id) => `/fixtures/statistics?fixture=${id}`,
-  events: (id) => `/fixtures/events?fixture=${id}`,
-  lineups: (id) => `/fixtures/lineups?fixture=${id}`,
-  injuries: (id) => `/injuries?fixture=${id}`
-};
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    }
+  });
 
-export async function onRequest(context) {
-  const { request, env } = context;
+function normalize(name) {
+  return String(name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\b(fc|cf|sc|afc|club|osc|aj)\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
 
-  const headers = {
-    "Content-Type": "application/json",
-    "Cache-Control": "no-store",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    "Access-Control-Allow-Methods": "GET, OPTIONS"
-  };
+function validDate(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
 
-  const send = (body, status = 200) =>
-    new Response(JSON.stringify(body), { status, headers });
+  const parsed = new Date(`${date}T00:00:00Z`);
 
+  return !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date;
+}
+
+export async function onRequest({ request, env }) {
   if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers });
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        "Access-Control-Allow-Methods": "GET, OPTIONS"
+      }
+    });
   }
 
   if (request.method !== "GET") {
-    return send({
+    return json({
       success: false,
       error: "GET requests only."
     }, 405);
   }
 
+  // Check Premium access before using the cache.
+  const access = await requirePremium(request, env);
+
+  if (!access.allowed) {
+    return json({
+      success: false,
+      error: access.error,
+      login_required: access.status === 401,
+      subscription_required: access.status === 403
+    }, access.status);
+  }
+
+  if (!env.API_FOOTBALL_KEY) {
+    return json({
+      success: false,
+      error: "API-Football key is missing."
+    }, 500);
+  }
+
+  const url = new URL(request.url);
+
+  const home = (url.searchParams.get("home") || "").trim();
+  const away = (url.searchParams.get("away") || "").trim();
+  const date = (url.searchParams.get("date") || "").trim();
+
+  if (
+    !home ||
+    !away ||
+    !date ||
+    home.length > 100 ||
+    away.length > 100 ||
+    !validDate(date)
+  ) {
+    return json({
+      success: false,
+      error: "Valid home team, away team and date are required."
+    }, 400);
+  }
+
+  const wantedHome = normalize(home);
+  const wantedAway = normalize(away);
+
+  if (!wantedHome || !wantedAway || wantedHome === wantedAway) {
+    return json({
+      success: false,
+      error: "The team names are invalid."
+    }, 400);
+  }
+
   try {
-    // Check Premium access before using the cache or API.
-    const access = await requirePremium(request, env);
-
-    if (!access.allowed) {
-      return send({
-        success: false,
-        error: access.error || "Premium access is required.",
-        login_required: access.status === 401,
-        subscription_required: access.status === 403
-      }, access.status || 403);
-    }
-
-    if (!env.API_FOOTBALL_KEY) {
-      return send({
-        success: false,
-        error: "API-Football key is missing."
-      }, 500);
-    }
-
-    const url = new URL(request.url);
-    const fixture = url.searchParams.get("fixture");
-    const section = url.searchParams.get("section");
-
-    if (!fixture || !/^\d+$/.test(fixture)) {
-      return send({
-        success: false,
-        error: "A valid fixture ID is required."
-      }, 400);
-    }
-
-    if (!section || !ALLOWED_SECTIONS[section]) {
-      return send({
-        success: false,
-        error: "Choose fixture, statistics, events, lineups or injuries."
-      }, 400);
-    }
-
-    // Check the cache only after Premium access has been confirmed.
     const cache = caches.default;
 
-    const cacheKey = new Request(
-      `${url.origin}/api/research?fixture=${fixture}&section=${section}`
-    );
+    const cacheUrl = new URL("/api/research-match", url.origin);
+    cacheUrl.searchParams.set("home", wantedHome);
+    cacheUrl.searchParams.set("away", wantedAway);
+    cacheUrl.searchParams.set("date", date);
+
+    const cacheKey = new Request(cacheUrl.toString());
 
     const cached = await cache.match(cacheKey);
 
     if (cached) {
       return new Response(cached.body, {
         status: cached.status,
-        headers
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store"
+        }
       });
     }
 
-    const apiUrl =
-      `https://v3.football.api-sports.io${ALLOWED_SECTIONS[section](fixture)}`;
+    const apiUrl = new URL(
+      "https://v3.football.api-sports.io/fixtures"
+    );
+
+    apiUrl.searchParams.set("date", date);
 
     const response = await fetch(apiUrl, {
       headers: {
@@ -101,69 +134,77 @@ export async function onRequest(context) {
     try {
       data = await response.json();
     } catch {
-      return send({
+      return json({
         success: false,
         error: "API-Football returned an invalid response."
       }, 502);
     }
 
-    if (!response.ok) {
-      return send({
+    if (
+      !response.ok ||
+      (data.errors && Object.keys(data.errors).length > 0)
+    ) {
+      return json({
         success: false,
-        fixture,
-        section,
-        error: `API-Football request failed (${response.status}).`,
-        details: data.errors || null
+        error: data.errors || "API-Football request failed."
       }, 502);
     }
 
-    if (
-      data.errors &&
-      (
-        Array.isArray(data.errors)
-          ? data.errors.length > 0
-          : Object.keys(data.errors).length > 0
-      )
-    ) {
-      return send({
+    const fixtures = Array.isArray(data.response)
+      ? data.response
+      : [];
+
+    const candidates = fixtures.filter(item =>
+      normalize(item.teams?.home?.name) === wantedHome &&
+      normalize(item.teams?.away?.name) === wantedAway &&
+      item.fixture?.id
+    );
+
+    if (candidates.length === 0) {
+      return json({
         success: false,
-        fixture,
-        section,
-        error: "API-Football reported an error.",
-        details: data.errors
-      }, 502);
+        error: "No exact team match found for this date.",
+        home,
+        away,
+        date
+      }, 404);
     }
+
+    if (candidates.length > 1) {
+      return json({
+        success: false,
+        error: "More than one matching fixture was found. Please verify the match."
+      }, 409);
+    }
+
+    const match = candidates[0];
 
     const result = {
       success: true,
-      fixture,
-      section,
-      research: {
-        [section]: Array.isArray(data.response)
-          ? data.response
-          : []
-      },
-      unavailable: [],
-      updatedAt: new Date().toISOString()
+      fixture: match.fixture.id,
+      home: match.teams.home.name,
+      away: match.teams.away.name,
+      date: match.fixture.date,
+      competition: match.league?.name || "Unknown competition"
     };
 
-    // Cache successful responses for 15 minutes.
+    // Cache successful matches for six hours.
     await cache.put(
       cacheKey,
       new Response(JSON.stringify(result), {
         headers: {
           "Content-Type": "application/json",
-          "Cache-Control": "public, max-age=900"
+          "Cache-Control": "public, max-age=21600"
         }
       })
     );
 
-    return send(result);
+    return json(result);
 
   } catch (error) {
-    return send({
+    return json({
       success: false,
-      error: error.message || "Research request failed."
+      error: error.message || "Fixture matching failed."
     }, 500);
   }
 }
