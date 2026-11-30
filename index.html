@@ -612,7 +612,6 @@ async function loadMatches(){
   }
 }
 
-/* Automatically update the display when internet changes. */
 window.addEventListener("offline",()=>{
   if(!premiumAccessGranted) return;
 
@@ -990,7 +989,7 @@ function researchObjectText(value){
 
 function researchSectionSummary(section,items){
   if(!Array.isArray(items) || !items.length){
-    return "No data was returned for this section.";
+    return "<p class='muted'>No data was returned for this section.</p>";
   }
 
   if(section==="fixture"){
@@ -1022,9 +1021,9 @@ function researchSectionSummary(section,items){
 
       return `
         <p><strong>${safe(team)}</strong></p>
-        ${stats.map(stat=>`
+        ${stats.length ? stats.map(stat=>`
           <p>${safe(stat.type)}: <strong>${safe(stat.value ?? "Unavailable")}</strong></p>
-        `).join("")}
+        `).join("") : "<p class='muted'>No statistics supplied for this team.</p>"}
       `;
     }).join("");
   }
@@ -1079,12 +1078,32 @@ function researchSectionSummary(section,items){
     `).join("");
   }
 
-  return "";
+  return "<p class='muted'>No display format is available for this section.</p>";
 }
 
-function renderResearchSection(section,items){
+/* Shows research results and explains missing data honestly. */
+function renderResearchSection(section,items,unavailableReason=""){
   const definition=RESEARCH_SECTIONS.find(item=>item.key===section);
   const label=definition?.label || section;
+
+  if(unavailableReason){
+    return `
+      <div class="research-section">
+        <h3>${safe(label)}</h3>
+        <p class="error">Data unavailable: ${safe(unavailableReason)}</p>
+      </div>
+    `;
+  }
+
+  if(!Array.isArray(items) || items.length===0){
+    return `
+      <div class="research-section">
+        <h3>${safe(label)}</h3>
+        <p class="muted">No data was supplied by API-Football for this section. This does not mean the statistic or event was zero.</p>
+      </div>
+    `;
+  }
+
   const summary=researchSectionSummary(section,items);
 
   return `
@@ -1217,7 +1236,6 @@ async function runDeepResearch(){
       `Fixture found: ${matchData.home || home} vs ${matchData.away || away}. Collecting research...`;
 
     const collected=[];
-    const unavailable=[];
 
     for(let index=0;index<RESEARCH_SECTIONS.length;index++){
       const section=RESEARCH_SECTIONS[index];
@@ -1236,23 +1254,47 @@ async function runDeepResearch(){
       try{
         const result=await researchRequest(researchUrl.toString());
 
-        const items=result.research?.[section.key] || [];
+        const unavailableList=Array.isArray(result.unavailable)
+          ? result.unavailable
+          : [];
+
+        const sectionUnavailable=unavailableList.find(item=>{
+          if(typeof item==="string"){
+            return item===section.key;
+          }
+
+          return item?.section===section.key ||
+            item?.key===section.key;
+        });
+
+        const items=Array.isArray(result.research?.[section.key])
+          ? result.research[section.key]
+          : [];
+
+        let unavailableReason="";
+
+        if(sectionUnavailable){
+          unavailableReason=typeof sectionUnavailable==="string"
+            ? "The API reported this section as unavailable."
+            : sectionUnavailable.reason ||
+              sectionUnavailable.message ||
+              sectionUnavailable.error ||
+              "The API reported this section as unavailable.";
+        }else if(!items.length){
+          unavailableReason="No records were returned for this section.";
+        }
 
         collected.push({
           key:section.key,
-          items
+          items,
+          unavailableReason
         });
 
       }catch(error){
-        unavailable.push({
-          section:section.label,
-          message:error.message
-        });
-
         collected.push({
           key:section.key,
           items:[],
-          error:error.message
+          unavailableReason:error.message || "The research request failed."
         });
       }
 
@@ -1261,33 +1303,28 @@ async function runDeepResearch(){
       }
     }
 
-    $("researchResults").innerHTML=collected.map(result=>{
-      if(result.error){
-        return `
-          <div class="research-section">
-            <h3>${safe(RESEARCH_SECTIONS.find(s=>s.key===result.key)?.label || result.key)}</h3>
-            <p class="error">${safe(result.error)}</p>
-          </div>
-        `;
-      }
-
-      return renderResearchSection(result.key,result.items);
-    }).join("");
+    $("researchResults").innerHTML=collected.map(result=>
+      renderResearchSection(
+        result.key,
+        result.items,
+        result.unavailableReason
+      )
+    ).join("");
 
     const availableCount=collected.filter(
-      result=>!result.error && result.items.length>0
+      result=>Array.isArray(result.items) &&
+        result.items.length>0 &&
+        !result.unavailableReason
     ).length;
 
-    $("researchStatus").textContent=
-      `Research completed for ${home} vs ${away}. ${availableCount} of 5 sections returned data. Fixture ID: ${fixtureId}.`;
+    const unavailableCount=collected.length-availableCount;
 
-    if(unavailable.length){
-      $("analysisStatus").textContent=
-        `${unavailable.length} research section(s) could not be retrieved. Available data is displayed below.`;
-    }else{
-      $("analysisStatus").textContent=
-        "Deep Research completed successfully.";
-    }
+    $("researchStatus").textContent=
+      `Research finished for ${matchData.home || home} vs ${matchData.away || away}. ${availableCount} of 5 sections returned data. Fixture ID: ${fixtureId}.`;
+
+    $("analysisStatus").textContent=unavailableCount
+      ? `${availableCount} research section(s) returned data. ${unavailableCount} section(s) had no available data. See the details below.`
+      : "Deep Research completed. All five sections returned data.";
 
   }catch(error){
     $("researchStatus").innerHTML=
