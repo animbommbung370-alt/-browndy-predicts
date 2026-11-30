@@ -8,6 +8,15 @@ const ALLOWED_SECTIONS = {
   injuries: (id) => `/injuries?fixture=${id}`
 };
 
+// Different cache periods for different types of research.
+const CACHE_TIMES = {
+  fixture: 3600,
+  statistics: 1800,
+  events: 900,
+  lineups: 1800,
+  injuries: 1800
+};
+
 export async function onRequest(context) {
   const { request, env } = context;
 
@@ -19,8 +28,11 @@ export async function onRequest(context) {
     "Access-Control-Allow-Methods": "GET, OPTIONS"
   };
 
-  const send = (body, status = 200) =>
-    new Response(JSON.stringify(body), { status, headers });
+  const send = (body, status = 200, extraHeaders = {}) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...headers, ...extraHeaders }
+    });
 
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers });
@@ -34,7 +46,7 @@ export async function onRequest(context) {
   }
 
   try {
-    // Check Premium access before using the cache or API.
+    // Always verify Premium before accessing research data.
     const access = await requirePremium(request, env);
 
     if (!access.allowed) {
@@ -71,13 +83,13 @@ export async function onRequest(context) {
       }, 400);
     }
 
-    // Check the cache only after Premium access has been confirmed.
     const cache = caches.default;
 
     const cacheKey = new Request(
       `${url.origin}/api/research?fixture=${fixture}&section=${section}`
     );
 
+    // Reuse previously collected research whenever possible.
     const cached = await cache.match(cacheKey);
 
     if (cached) {
@@ -103,8 +115,27 @@ export async function onRequest(context) {
     } catch {
       return send({
         success: false,
+        fixture,
+        section,
         error: "API-Football returned an invalid response."
       }, 502);
+    }
+
+    // Handle API-Football rate limits separately.
+    if (response.status === 429) {
+      const retryAfter =
+        response.headers.get("Retry-After") || "60";
+
+      return send({
+        success: false,
+        fixture,
+        section,
+        rateLimit: true,
+        retryAfter: Number(retryAfter) || 60,
+        error: "API-Football request limit reached. Please wait before trying again."
+      }, 429, {
+        "Retry-After": retryAfter
+      });
     }
 
     if (!response.ok) {
@@ -144,16 +175,19 @@ export async function onRequest(context) {
           : []
       },
       unavailable: [],
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      cachedFor: CACHE_TIMES[section]
     };
 
-    // Cache successful responses for 15 minutes.
+    // Cache only successful results.
+    const cacheSeconds = CACHE_TIMES[section];
+
     await cache.put(
       cacheKey,
       new Response(JSON.stringify(result), {
         headers: {
           "Content-Type": "application/json",
-          "Cache-Control": "public, max-age=900"
+          "Cache-Control": `public, max-age=${cacheSeconds}`
         }
       })
     );
