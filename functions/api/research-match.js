@@ -1,82 +1,81 @@
 import { requirePremium } from "./premium.js";
 
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store"
-    }
-  });
+const ALLOWED_SECTIONS = {
+  fixture: (id) => `/fixtures?id=${id}`,
+  statistics: (id) => `/fixtures/statistics?fixture=${id}`,
+  events: (id) => `/fixtures/events?fixture=${id}`,
+  lineups: (id) => `/fixtures/lineups?fixture=${id}`,
+  injuries: (id) => `/injuries?fixture=${id}`
+};
 
-function normalize(name) {
-  return String(name || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\b(fc|cf|sc|afc|club|osc|aj)\b/g, "")
-    .replace(/[^a-z0-9]/g, "");
-}
+export async function onRequest(context) {
+  const { request, env } = context;
 
-export async function onRequest({ request, env }) {
+  const headers = {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Allow-Methods": "GET, OPTIONS"
+  };
+
+  const send = (body, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers });
+
   if (request.method === "OPTIONS") {
-    return new Response(null, {
-      status: 204,
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization",
-        "Access-Control-Allow-Methods": "GET, OPTIONS"
-      }
-    });
+    return new Response(null, { status: 204, headers });
   }
 
   if (request.method !== "GET") {
-    return json({
+    return send({
       success: false,
       error: "GET requests only."
     }, 405);
   }
 
-  const access = await requirePremium(request, env);
-
-  if (!access.allowed) {
-    return json({
-      success: false,
-      error: access.error,
-      login_required: access.status === 401,
-      subscription_required: access.status === 403
-    }, access.status);
-  }
-
-  if (!env.API_FOOTBALL_KEY) {
-    return json({
-      success: false,
-      error: "API-Football key is missing."
-    }, 500);
-  }
-
-  const url = new URL(request.url);
-  const home = url.searchParams.get("home");
-  const away = url.searchParams.get("away");
-  const date = url.searchParams.get("date");
-
-  if (
-    !home ||
-    !away ||
-    !date ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(date)
-  ) {
-    return json({
-      success: false,
-      error: "Home team, away team and date are required."
-    }, 400);
-  }
-
   try {
+    // Check Premium access before using the cache or API.
+    const access = await requirePremium(request, env);
+
+    if (!access.allowed) {
+      return send({
+        success: false,
+        error: access.error || "Premium access is required.",
+        login_required: access.status === 401,
+        subscription_required: access.status === 403
+      }, access.status || 403);
+    }
+
+    if (!env.API_FOOTBALL_KEY) {
+      return send({
+        success: false,
+        error: "API-Football key is missing."
+      }, 500);
+    }
+
+    const url = new URL(request.url);
+    const fixture = url.searchParams.get("fixture");
+    const section = url.searchParams.get("section");
+
+    if (!fixture || !/^\d+$/.test(fixture)) {
+      return send({
+        success: false,
+        error: "A valid fixture ID is required."
+      }, 400);
+    }
+
+    if (!section || !ALLOWED_SECTIONS[section]) {
+      return send({
+        success: false,
+        error: "Choose fixture, statistics, events, lineups or injuries."
+      }, 400);
+    }
+
+    // Check the cache only after Premium access has been confirmed.
     const cache = caches.default;
 
     const cacheKey = new Request(
-      `${url.origin}/api/research-match?home=${encodeURIComponent(home)}&away=${encodeURIComponent(away)}&date=${date}`
+      `${url.origin}/api/research?fixture=${fixture}&section=${section}`
     );
 
     const cached = await cache.match(cacheKey);
@@ -84,17 +83,12 @@ export async function onRequest({ request, env }) {
     if (cached) {
       return new Response(cached.body, {
         status: cached.status,
-        headers: {
-          "Content-Type": "application/json"
-        }
+        headers
       });
     }
 
-    const apiUrl = new URL(
-      "https://v3.football.api-sports.io/fixtures"
-    );
-
-    apiUrl.searchParams.set("date", date);
+    const apiUrl =
+      `https://v3.football.api-sports.io${ALLOWED_SECTIONS[section](fixture)}`;
 
     const response = await fetch(apiUrl, {
       headers: {
@@ -102,61 +96,74 @@ export async function onRequest({ request, env }) {
       }
     });
 
-    const data = await response.json();
+    let data;
 
-    if (
-      !response.ok ||
-      (data.errors && Object.keys(data.errors).length)
-    ) {
-      return json({
+    try {
+      data = await response.json();
+    } catch {
+      return send({
         success: false,
-        error: data.errors || "API-Football request failed."
-      }, response.status || 502);
+        error: "API-Football returned an invalid response."
+      }, 502);
     }
 
-    const wantedHome = normalize(home);
-    const wantedAway = normalize(away);
-
-    const candidates = (data.response || []).filter(item =>
-      normalize(item.teams?.home?.name) === wantedHome &&
-      normalize(item.teams?.away?.name) === wantedAway
-    );
-
-    if (candidates.length === 0) {
-      return json({
+    if (!response.ok) {
+      return send({
         success: false,
-        error: "No exact team match found for this date.",
-        home,
-        away,
-        date
-      }, 404);
+        fixture,
+        section,
+        error: `API-Football request failed (${response.status}).`,
+        details: data.errors || null
+      }, 502);
+    }
+
+    if (
+      data.errors &&
+      (
+        Array.isArray(data.errors)
+          ? data.errors.length > 0
+          : Object.keys(data.errors).length > 0
+      )
+    ) {
+      return send({
+        success: false,
+        fixture,
+        section,
+        error: "API-Football reported an error.",
+        details: data.errors
+      }, 502);
     }
 
     const result = {
       success: true,
-      fixture: candidates[0].fixture.id,
-      home: candidates[0].teams.home.name,
-      away: candidates[0].teams.away.name,
-      date: candidates[0].fixture.date,
-      competition: candidates[0].league.name
+      fixture,
+      section,
+      research: {
+        [section]: Array.isArray(data.response)
+          ? data.response
+          : []
+      },
+      unavailable: [],
+      updatedAt: new Date().toISOString()
     };
 
+    // Cache successful responses for 15 minutes.
     await cache.put(
       cacheKey,
       new Response(JSON.stringify(result), {
         headers: {
           "Content-Type": "application/json",
-          "Cache-Control": "public, max-age=21600"
+          "Cache-Control": "public, max-age=900"
         }
       })
     );
 
-    return json(result);
+    return send(result);
 
   } catch (error) {
-    return json({
+    return send({
       success: false,
-      error: error.message || "Fixture matching failed."
+      error: error.message || "Research request failed."
     }, 500);
   }
 }
