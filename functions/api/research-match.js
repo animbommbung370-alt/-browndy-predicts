@@ -14,7 +14,7 @@ function normalize(name) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/\b(fc|cf|sc|afc|club)\b/g, "")
+    ..replace(/\b(fc|cf|sc|afc|club|osc|aj)\b/g, "")
     .replace(/[^a-z0-9]/g, "");
 }
 
