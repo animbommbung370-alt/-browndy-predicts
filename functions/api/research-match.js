@@ -27,6 +27,19 @@ function validDate(date) {
     parsed.toISOString().slice(0, 10) === date;
 }
 
+function teamMatches(requested, actual) {
+  const a = normalize(requested);
+  const b = normalize(actual);
+
+  if (!a || !b) return false;
+  if (a === b) return true;
+
+  // Allow a shorter name to match a longer provider name.
+  // Avoid matching very short names.
+  return Math.min(a.length, b.length) >= 5 &&
+    (a.includes(b) || b.includes(a));
+}
+
 export async function onRequest({ request, env }) {
   if (request.method === "OPTIONS") {
     return new Response(null, {
@@ -46,7 +59,6 @@ export async function onRequest({ request, env }) {
     }, 405);
   }
 
-  // Check Premium access before using the cache.
   const access = await requirePremium(request, env);
 
   if (!access.allowed) {
@@ -70,6 +82,7 @@ export async function onRequest({ request, env }) {
   const home = (url.searchParams.get("home") || "").trim();
   const away = (url.searchParams.get("away") || "").trim();
   const date = (url.searchParams.get("date") || "").trim();
+  const competition = (url.searchParams.get("competition") || "").trim();
 
   if (
     !home ||
@@ -77,6 +90,7 @@ export async function onRequest({ request, env }) {
     !date ||
     home.length > 100 ||
     away.length > 100 ||
+    competition.length > 100 ||
     !validDate(date)
   ) {
     return json({
@@ -102,6 +116,7 @@ export async function onRequest({ request, env }) {
     cacheUrl.searchParams.set("home", wantedHome);
     cacheUrl.searchParams.set("away", wantedAway);
     cacheUrl.searchParams.set("date", date);
+    cacheUrl.searchParams.set("competition", normalize(competition));
 
     const cacheKey = new Request(cacheUrl.toString());
 
@@ -140,6 +155,14 @@ export async function onRequest({ request, env }) {
       }, 502);
     }
 
+    if (response.status === 429) {
+      return json({
+        success: false,
+        rateLimit: true,
+        error: "API-Football request limit reached. Please try again later."
+      }, 429);
+    }
+
     if (
       !response.ok ||
       (data.errors && Object.keys(data.errors).length > 0)
@@ -154,18 +177,36 @@ export async function onRequest({ request, env }) {
       ? data.response
       : [];
 
-    const candidates = fixtures.filter(item =>
-      normalize(item.teams?.home?.name) === wantedHome &&
-      normalize(item.teams?.away?.name) === wantedAway &&
-      item.fixture?.id
-    );
+    const candidates = fixtures.filter(item => {
+      const correctTeams =
+        teamMatches(home, item.teams?.home?.name) &&
+        teamMatches(away, item.teams?.away?.name);
+
+      if (!correctTeams || !item.fixture?.id) return false;
+
+      if (competition) {
+        const wantedCompetition = normalize(competition);
+        const actualCompetition = normalize(item.league?.name);
+
+        if (
+          actualCompetition &&
+          !actualCompetition.includes(wantedCompetition) &&
+          !wantedCompetition.includes(actualCompetition)
+        ) {
+          return false;
+        }
+      }
+
+      return true;
+    });
 
     if (candidates.length === 0) {
       return json({
         success: false,
-        error: "No exact team match found for this date.",
+        error: "No matching fixture was found. Check the teams, competition and date.",
         home,
         away,
+        competition,
         date
       }, 404);
     }
@@ -173,7 +214,13 @@ export async function onRequest({ request, env }) {
     if (candidates.length > 1) {
       return json({
         success: false,
-        error: "More than one matching fixture was found. Please verify the match."
+        error: "More than one matching fixture was found. Please verify the match.",
+        candidates: candidates.map(item => ({
+          fixture: item.fixture?.id,
+          home: item.teams?.home?.name,
+          away: item.teams?.away?.name,
+          competition: item.league?.name
+        }))
       }, 409);
     }
 
@@ -188,7 +235,6 @@ export async function onRequest({ request, env }) {
       competition: match.league?.name || "Unknown competition"
     };
 
-    // Cache successful matches for six hours.
     await cache.put(
       cacheKey,
       new Response(JSON.stringify(result), {
