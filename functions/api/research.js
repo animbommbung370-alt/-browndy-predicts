@@ -20,6 +20,12 @@ const CACHE_TIMES = {
 
 const API_BASE = "https://v3.football.api-sports.io";
 
+// Minimum delay between API requests in this operation.
+const REQUEST_GAP = 15000;
+
+const sleep = ms =>
+  new Promise(resolve => setTimeout(resolve, ms));
+
 function normalize(value) {
   return String(value || "")
     .normalize("NFD")
@@ -32,8 +38,10 @@ function average(values) {
   if (!values.length) return 0;
 
   return Number(
-    (values.reduce((total, value) => total + value, 0) /
-      values.length).toFixed(2)
+    (
+      values.reduce((total, value) => total + value, 0) /
+      values.length
+    ).toFixed(2)
   );
 }
 
@@ -51,68 +59,109 @@ function json(data, status = 200, extraHeaders = {}) {
   });
 }
 
-async function footballRequest(env, path) {
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      "x-apisports-key": env.API_FOOTBALL_KEY
-    }
-  });
+function hasApiErrors(errors) {
+  if (!errors) return false;
 
-  let data;
-
-  try {
-    data = await response.json();
-  } catch {
-    throw new Error("API-Football returned an invalid response.");
+  if (Array.isArray(errors)) {
+    return errors.length > 0;
   }
 
-  if (response.status === 429) {
-    const error = new Error("API-Football daily request limit reached.");
-    error.rateLimit = true;
-
-    const retry = response.headers.get("Retry-After");
-    error.retryAfter = Number(retry) || 3600;
-
-    throw error;
+  if (typeof errors === "object") {
+    return Object.keys(errors).length > 0;
   }
 
-  if (!response.ok) {
-    throw new Error(
-      `API-Football request failed (${response.status}).`
-    );
-  }
-
-  if (
-    data.errors &&
-    (
-      Array.isArray(data.errors)
-        ? data.errors.length > 0
-        : Object.keys(data.errors).length > 0
-    )
-  ) {
-    throw new Error(
-      JSON.stringify(data.errors)
-    );
-  }
-
-  return Array.isArray(data.response)
-    ? data.response
-    : [];
+  return Boolean(errors);
 }
 
-async function getFixture(env, fixtureId) {
-  const fixtures = await footballRequest(
+function isRateLimitMessage(message) {
+  return /rate.?limit|too many requests|requests per minute|requests per day/i
+    .test(String(message || ""));
+}
+
+// Creates a sequential request controller.
+// Note: this controls requests within one research operation,
+// not all simultaneous users across Cloudflare.
+function createRequestController() {
+  let lastRequestAt = 0;
+
+  return async function request(env, path) {
+    const now = Date.now();
+    const elapsed = now - lastRequestAt;
+    const wait = Math.max(0, REQUEST_GAP - elapsed);
+
+    if (wait > 0) {
+      await sleep(wait);
+    }
+
+    // Update before every attempt, including failed attempts.
+    lastRequestAt = Date.now();
+
+    const response = await fetch(`${API_BASE}${path}`, {
+      headers: {
+        "x-apisports-key": env.API_FOOTBALL_KEY
+      }
+    });
+
+    let data;
+
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error(
+        "API-Football returned an invalid response."
+      );
+    }
+
+    const apiErrorText = JSON.stringify(data.errors || {});
+
+    if (
+      response.status === 429 ||
+      isRateLimitMessage(apiErrorText)
+    ) {
+      const error = new Error(
+        "API-Football rate limit reached. Please try again later."
+      );
+
+      error.rateLimit = true;
+
+      const retryHeader = response.headers.get("Retry-After");
+
+      error.retryAfter =
+        Number(retryHeader) ||
+        3600;
+
+      throw error;
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        `API-Football request failed (${response.status}).`
+      );
+    }
+
+    if (hasApiErrors(data.errors)) {
+      throw new Error(apiErrorText);
+    }
+
+    return Array.isArray(data.response)
+      ? data.response
+      : [];
+  };
+}
+
+async function getFixture(requestApi, env, fixtureId) {
+  const fixtures = await requestApi(
     env,
-    `/fixtures?id=${fixtureId}`
+    `/fixtures?id=${encodeURIComponent(fixtureId)}`
   );
 
   return fixtures[0] || null;
 }
 
-async function getLastMatches(env, teamId) {
-  return footballRequest(
+async function getLastMatches(requestApi, env, teamId) {
+  return requestApi(
     env,
-    `/fixtures?team=${teamId}&last=10&status=FT`
+    `/fixtures?team=${encodeURIComponent(teamId)}&last=10&status=FT`
   );
 }
 
@@ -251,7 +300,7 @@ export async function onRequest(context) {
   }
 
   try {
-    // Preserve Premium protection.
+    // Keep Premium protection.
     const access = await requirePremium(request, env);
 
     if (!access.allowed) {
@@ -275,10 +324,7 @@ export async function onRequest(context) {
     const fixtureId = url.searchParams.get("fixture");
     const section = url.searchParams.get("section");
 
-    if (
-      !fixtureId ||
-      !/^\d+$/.test(fixtureId)
-    ) {
+    if (!fixtureId || !/^\d+$/.test(fixtureId)) {
       return json({
         success: false,
         error: "A valid fixture ID is required."
@@ -292,19 +338,16 @@ export async function onRequest(context) {
       }, 400);
     }
 
+    // Cloudflare Cache API.
     const cache = caches.default;
 
-    const cacheUrl = new URL(
-      "/api/research",
-      url.origin
-    );
+    const cacheUrl = new URL("/api/research", url.origin);
 
     cacheUrl.searchParams.set("fixture", fixtureId);
     cacheUrl.searchParams.set("section", section);
 
     const cacheKey = new Request(cacheUrl.toString());
 
-    // Reuse cached research.
     const cached = await cache.match(cacheKey);
 
     if (cached) {
@@ -316,11 +359,18 @@ export async function onRequest(context) {
       });
     }
 
+    // One controller for all API requests in this operation.
+    const requestApi = createRequestController();
+
     let result;
 
     if (section === "history") {
-      // First identify the upcoming fixture.
-      const fixture = await getFixture(env, fixtureId);
+      // Request 1: fixture information.
+      const fixture = await getFixture(
+        requestApi,
+        env,
+        fixtureId
+      );
 
       if (!fixture) {
         return json({
@@ -339,13 +389,21 @@ export async function onRequest(context) {
         }, 502);
       }
 
-      // Retrieve the last 10 completed matches
-      // for both teams independently.
-      const [homeMatches, awayMatches] =
-        await Promise.all([
-          getLastMatches(env, home.id),
-          getLastMatches(env, away.id)
-        ]);
+      // Request 2: home team history.
+      // The controller enforces the 15-second gap.
+      const homeMatches = await getLastMatches(
+        requestApi,
+        env,
+        home.id
+      );
+
+      // Request 3: away team history.
+      // This is deliberately sequential, not Promise.all.
+      const awayMatches = await getLastMatches(
+        requestApi,
+        env,
+        away.id
+      );
 
       const homeHistory = buildTeamHistory(
         home,
@@ -361,18 +419,21 @@ export async function onRequest(context) {
         success: true,
         fixture: fixtureId,
         section: "history",
+
         upcomingMatch: {
           home: home.name,
           away: away.name,
           competition: fixture.league?.name,
           date: fixture.fixture?.date
         },
+
         research: {
           history: {
             home: homeHistory,
             away: awayHistory
           }
         },
+
         updatedAt: new Date().toISOString(),
         cachedFor: CACHE_TIMES.history
       };
@@ -386,7 +447,7 @@ export async function onRequest(context) {
         injuries: `/injuries?fixture=${fixtureId}`
       };
 
-      const data = await footballRequest(
+      const data = await requestApi(
         env,
         paths[section]
       );
@@ -395,15 +456,17 @@ export async function onRequest(context) {
         success: true,
         fixture: fixtureId,
         section,
+
         research: {
           [section]: data
         },
+
         updatedAt: new Date().toISOString(),
         cachedFor: CACHE_TIMES[section]
       };
     }
 
-    // Cache successful research only.
+    // Cache successful research.
     await cache.put(
       cacheKey,
       new Response(JSON.stringify(result), {
