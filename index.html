@@ -215,8 +215,7 @@ const STORAGE = "browndy_predictions_v2";
 const FIXTURES_CACHE = "browndy_fixtures_cache_v1";
 const TOKEN_KEY = "browndy_customer_token";
 
-/* Deep Research local cache.
-   These are reuse periods, not guarantees that API-Football data is current. */
+/* Deep Research local cache. */
 const RESEARCH_CACHE_KEY = "browndy_research_cache_v1";
 const RESEARCH_CACHE_TTL = {
   fixture: 60 * 60 * 1000,
@@ -225,7 +224,10 @@ const RESEARCH_CACHE_TTL = {
   lineups: 30 * 60 * 1000,
   injuries: 30 * 60 * 1000
 };
+
+/* Minimum time between actual Deep Research API requests. */
 const RESEARCH_REQUEST_GAP = 15000;
+let lastResearchRequestAt = 0;
 
 const AI_PROVIDERS = [
   {name:"Gemini",url:"/api/gemini"},
@@ -743,7 +745,8 @@ async function callAI(provider,home,away,competition){
   return {provider:provider.name,...extractPrediction(data)};
 }
 
-/* =========================
+/* DEEP RESEARCH CONTINUES IN PART 2 */
+ /* =========================
    DEEP RESEARCH IMPROVEMENTS
    ========================= */
 
@@ -799,7 +802,6 @@ function saveCachedResearch(fixtureId,section,data){
     data
   };
 
-  /* Keep the local cache small and remove expired entries. */
   const now=Date.now();
   for(const [key,entry] of Object.entries(cache)){
     const sectionName=key.split(":").pop();
@@ -808,6 +810,82 @@ function saveCachedResearch(fixtureId,section,data){
   }
 
   writeResearchCache(cache);
+}
+
+/* Show recent historical match form and goal patterns. */
+function historicalFormSummary(home,away){
+  const teams=[home,away];
+
+  return teams.map(team=>{
+    const games=completedMatches(team);
+    let wins=0,draws=0,losses=0,goalsFor=0,goalsAgainst=0;
+
+    const records=games.map(match=>{
+      const score=matchScore(match);
+      if(!score) return null;
+
+      const isHome=sameTeamName(teamName(match.homeTeam),team);
+      const scored=isHome ? score.home : score.away;
+      const conceded=isHome ? score.away : score.home;
+
+      goalsFor+=scored;
+      goalsAgainst+=conceded;
+
+      let outcome="D";
+      if(scored>conceded){
+        wins++;
+        outcome="W";
+      }else if(scored<conceded){
+        losses++;
+        outcome="L";
+      }else{
+        draws++;
+      }
+
+      return {
+        opponent:isHome ? teamName(match.awayTeam) : teamName(match.homeTeam),
+        score:`${scored}-${conceded}`,
+        outcome,
+        date:match.utcDate || match.date || ""
+      };
+    }).filter(Boolean);
+
+    return {
+      team,
+      games:records.length,
+      wins,
+      draws,
+      losses,
+      goalsFor,
+      goalsAgainst,
+      averageScored:records.length ? (goalsFor/records.length).toFixed(2) : "Unavailable",
+      averageConceded:records.length ? (goalsAgainst/records.length).toFixed(2) : "Unavailable",
+      records
+    };
+  });
+}
+
+function renderHistoricalForm(home,away){
+  const summaries=historicalFormSummary(home,away);
+
+  return `
+    <div class="research-section">
+      <h3>📚 Recent historical form and goals</h3>
+      ${summaries.map(item=>`
+        <p><strong>${safe(item.team)}</strong></p>
+        <p>Matches found: ${item.games}</p>
+        <p>Wins: ${item.wins} · Draws: ${item.draws} · Losses: ${item.losses}</p>
+        <p>Goals scored: ${item.goalsFor} · Goals conceded: ${item.goalsAgainst}</p>
+        <p>Average goals scored: ${safe(item.averageScored)}</p>
+        <p>Average goals conceded: ${safe(item.averageConceded)}</p>
+        <p>Recent results: ${
+          item.records.length
+            ? item.records.map(game=>`${safe(game.outcome)} (${safe(game.score)} vs ${safe(game.opponent)})`).join(" · ")
+            : "No recent completed results were supplied."
+        }</p>
+      `).join("<hr>")}
+      <p class="notice">This section uses completed results supplied by the app. It does not invent missing historical matches.</p>
+    </div>`;
 }
 
 function researchSectionSummary(section,items){
@@ -821,6 +899,7 @@ function researchSectionSummary(section,items){
       const league=item.league || {};
       const teams=item.teams || {};
       const goals=item.goals || {};
+
       return `
         <p><strong>Competition:</strong> ${safe(league.name || "Unavailable")}</p>
         <p><strong>Venue:</strong> ${safe(fixture.venue?.name || "Unavailable")}</p>
@@ -837,33 +916,74 @@ function researchSectionSummary(section,items){
     return items.map(teamData=>{
       const team=teamData.team?.name || "Team";
       const stats=Array.isArray(teamData.statistics) ? teamData.statistics : [];
-      return `<p><strong>${safe(team)}</strong></p>${
-        stats.length ? stats.map(stat=>`<p>${safe(stat.type)}: <strong>${safe(stat.value ?? "Unavailable")}</strong></p>`).join("")
-        : "<p class='muted'>No statistics supplied for this team.</p>"
-      }`;
+
+      return `
+        <p><strong>${safe(team)}</strong></p>
+        ${stats.length
+          ? stats.map(stat=>`
+              <p>${safe(stat.type)}:
+              <strong>${safe(stat.value ?? "Unavailable")}</strong></p>
+            `).join("")
+          : "<p class='muted'>No statistics supplied for this team.</p>"
+        }`;
     }).join("");
   }
 
   if(section==="events"){
-    return items.map(event=>`
-      <p><strong>${safe(event.time?.elapsed ?? "?")}'</strong>
-      ${safe(event.team?.name || "Team unavailable")} —
-      ${safe(event.player?.name || "Player unavailable")}
-      ${event.type ? ` · ${safe(event.type)}` : ""}
-      ${event.detail ? ` · ${safe(event.detail)}` : ""}</p>
-    `).join("");
+    const redCards=items.filter(event=>
+      String(event.type || "").toLowerCase().includes("card") &&
+      String(event.detail || "").toLowerCase().includes("red")
+    );
+
+    const goals=items.filter(event=>
+      String(event.type || "").toLowerCase().includes("goal")
+    );
+
+    const assists=goals.filter(event=>
+      event.assist?.name || event.assist?.player?.name
+    );
+
+    return `
+      <p><strong>Goal events found:</strong> ${goals.length}</p>
+      <p><strong>Red-card events found:</strong> ${redCards.length}</p>
+      <p><strong>Goal assists recorded:</strong> ${assists.length}</p>
+      ${items.map(event=>{
+        const player=event.player?.name || "Player unavailable";
+        const assist=event.assist?.name ||
+          event.assist?.player?.name ||
+          "No assist recorded";
+        const detail=event.detail || event.type || "Event";
+        const team=event.team?.name || "Team unavailable";
+
+        return `
+          <p>
+            <strong>${safe(event.time?.elapsed ?? "?")}'</strong>
+            · ${safe(team)}
+            · ${safe(detail)}
+            · ${safe(player)}
+            ${String(event.type || "").toLowerCase().includes("goal")
+              ? `<br>Assist: ${safe(assist)}`
+              : ""}
+          </p>`;
+      }).join("")}
+      <p class="notice">Red cards and assists are counted only when the API supplies those event records.</p>`;
   }
 
   if(section==="lineups"){
     return items.map(lineup=>{
       const players=Array.isArray(lineup.startXI) ? lineup.startXI : [];
       const substitutes=Array.isArray(lineup.substitutes) ? lineup.substitutes : [];
+
       return `
         <p><strong>${safe(lineup.team?.name || "Team")}</strong></p>
         <p>Formation: ${safe(lineup.formation || "Unavailable")}</p>
         <p>Coach: ${safe(lineup.coach?.name || "Unavailable")}</p>
-        <p>Starting players: ${players.map(player=>safe(player.player?.name || player.name || "Unknown")).join(", ") || "Unavailable"}</p>
-        <p>Substitutes: ${substitutes.map(player=>safe(player.player?.name || player.name || "Unknown")).join(", ") || "Unavailable"}</p>`;
+        <p>Starting players: ${
+          players.map(player=>safe(player.player?.name || player.name || "Unknown")).join(", ") || "Unavailable"
+        }</p>
+        <p>Substitutes: ${
+          substitutes.map(player=>safe(player.player?.name || player.name || "Unknown")).join(", ") || "Unavailable"
+        }</p>`;
     }).join("");
   }
 
@@ -929,7 +1049,23 @@ function getRetrySeconds(response,data){
   return 0;
 }
 
+/*
+  Every actual Deep Research request passes through this function.
+  It enforces the 15-second gap, including the initial fixture lookup.
+  The timestamp is updated for every request attempt.
+*/
 async function researchRequest(url){
+  const elapsed=Date.now()-lastResearchRequestAt;
+
+  if(lastResearchRequestAt && elapsed<RESEARCH_REQUEST_GAP){
+    const remaining=RESEARCH_REQUEST_GAP-elapsed;
+    $("researchStatus").textContent=
+      `Waiting ${Math.ceil(remaining/1000)} seconds before the next API request...`;
+    await wait(remaining);
+  }
+
+  lastResearchRequestAt=Date.now();
+
   const response=await fetch(url,{
     method:"GET",
     headers:{...authHeaders()},
@@ -1041,7 +1177,7 @@ async function runDeepResearch(){
   }
 
   if(!confirm(
-    "Deep Research may use up to 6 API-Football requests for this match. Saved research results will be reused when still fresh. Requests are spaced out to reduce rate-limit problems. Continue?"
+    "Deep Research will check recent historical form and may request up to 6 API-Football requests. Saved research results will be reused when still fresh. Requests are spaced at least 15 seconds apart. Continue?"
   )){
     return;
   }
@@ -1055,6 +1191,8 @@ async function runDeepResearch(){
   const collected=[];
   let rateLimited=false;
   let fixtureId="";
+  let matchData=null;
+  let cacheHits=0;
 
   try{
     const matchUrl=new URL(RESEARCH_MATCH_API,window.location.origin);
@@ -1062,7 +1200,7 @@ async function runDeepResearch(){
     matchUrl.searchParams.set("away",away);
     matchUrl.searchParams.set("date",date);
 
-    const matchData=await researchRequest(matchUrl.toString());
+    matchData=await researchRequest(matchUrl.toString());
     fixtureId=normalizeFixtureId(matchData.fixture);
 
     if(fixtureId==="" || fixtureId==null){
@@ -1073,9 +1211,6 @@ async function runDeepResearch(){
 
     $("researchStatus").textContent=
       `Fixture found: ${matchData.home || home} vs ${matchData.away || away}. Checking saved research and collecting missing sections...`;
-
-    let requestsMade=1;
-    let cacheHits=0;
 
     for(let index=0;index<RESEARCH_SECTIONS.length;index++){
       const section=RESEARCH_SECTIONS[index];
@@ -1089,6 +1224,7 @@ async function runDeepResearch(){
           fromCache:true
         });
         cacheHits++;
+
         $("researchStatus").textContent=
           `Using saved ${section.label.toLowerCase()} (${index+1}/${RESEARCH_SECTIONS.length})...`;
         continue;
@@ -1113,8 +1249,6 @@ async function runDeepResearch(){
 
       try{
         const result=await researchRequest(researchUrl.toString());
-        requestsMade++;
-
         const parsed=researchItemsFromResponse(result,section.key);
 
         const entry={
@@ -1122,7 +1256,6 @@ async function runDeepResearch(){
           unavailableReason:parsed.unavailableReason
         };
 
-        /* Cache successful responses, including an honest empty response. */
         saveCachedResearch(fixtureId,section.key,entry);
 
         collected.push({
@@ -1135,6 +1268,7 @@ async function runDeepResearch(){
       }catch(error){
         if(error.rateLimit){
           rateLimited=true;
+
           collected.push({
             key:section.key,
             items:[],
@@ -1142,7 +1276,7 @@ async function runDeepResearch(){
             fromCache:false
           });
 
-          /* Stop immediately: do not spend more requests after HTTP 429. */
+          /* Stop immediately after HTTP 429. */
           for(let remaining=index+1;remaining<RESEARCH_SECTIONS.length;remaining++){
             collected.push({
               key:RESEARCH_SECTIONS[remaining].key,
@@ -1161,27 +1295,20 @@ async function runDeepResearch(){
           fromCache:false
         });
       }
-
-      /* Conservative spacing between uncached API requests. */
-      const hasMoreUncached=RESEARCH_SECTIONS.slice(index+1).some(next=>
-        !getCachedResearch(fixtureId,next.key)
-      );
-
-      if(hasMoreUncached && !rateLimited){
-        $("researchStatus").textContent=
-          `Waiting 15 seconds before the next API request...`;
-        await wait(RESEARCH_REQUEST_GAP);
-      }
     }
 
-    $("researchResults").innerHTML=collected.map(result=>
-      renderResearchSection(
-        result.key,
-        result.items,
-        result.unavailableReason,
-        result.fromCache
-      )
-    ).join("");
+    const historicalHTML=renderHistoricalForm(home,away);
+
+    $("researchResults").innerHTML=
+      historicalHTML+
+      collected.map(result=>
+        renderResearchSection(
+          result.key,
+          result.items,
+          result.unavailableReason,
+          result.fromCache
+        )
+      ).join("");
 
     const availableCount=collected.filter(result=>
       Array.isArray(result.items) &&
@@ -1192,7 +1319,7 @@ async function runDeepResearch(){
     const unavailableCount=collected.length-availableCount;
 
     const summary=
-      `${availableCount} of 5 sections returned data. ${cacheHits} section(s) reused from saved research.`;
+      `${availableCount} of 5 research sections returned data. ${cacheHits} section(s) reused from saved research.`;
 
     if(rateLimited){
       $("researchStatus").innerHTML=
