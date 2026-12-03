@@ -47,6 +47,40 @@ export async function onRequest({ request, env }) {
     return json({ error: "Method not allowed." }, 405);
   }
 
+  // Rate limiter connection
+  try {
+    if (!env.RATE_LIMITER_SERVICE) {
+      throw new Error("Rate limiter service binding is missing.");
+    }
+
+    const rateResponse = await env.RATE_LIMITER_SERVICE.fetch(
+      new Request("https://rate-limiter/check", {
+        method: "GET",
+        headers: {
+          "CF-Connecting-IP":
+            request.headers.get("CF-Connecting-IP") || "unknown"
+        }
+      })
+    );
+
+    if (rateResponse.status === 429) {
+      return json({
+        success: false,
+        error: "Too many requests. Please try again later."
+      }, 429);
+    }
+
+    if (!rateResponse.ok) {
+      throw new Error("Rate limiter rejected the request.");
+    }
+  } catch (error) {
+    console.error("Rate limiter error:", error);
+    return json({
+      success: false,
+      error: "Security service temporarily unavailable."
+    }, 503);
+  }
+
   const access = await requirePremium(request, env);
 
   if (!access.allowed) {
@@ -157,15 +191,11 @@ export async function onRequest({ request, env }) {
       .flatMap(result => result.value);
 
     const uniqueUpcoming = Array.from(
-      new Map(
-        matches.map(match => [match.id, match])
-      ).values()
+      new Map(matches.map(match => [match.id, match])).values()
     );
 
     const uniqueRecent = Array.from(
-      new Map(
-        recentMatches.map(match => [match.id, match])
-      ).values()
+      new Map(recentMatches.map(match => [match.id, match])).values()
     );
 
     return json({
