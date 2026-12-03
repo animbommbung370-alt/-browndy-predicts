@@ -19,12 +19,26 @@ const CACHE_TIMES = {
 };
 
 const API_BASE = "https://v3.football.api-sports.io";
-
-// Minimum delay between API requests in this operation.
 const REQUEST_GAP = 15000;
+const COOLDOWN_SERVICE = "api-football";
+const DEFAULT_COOLDOWN = 3600;
 
 const sleep = ms =>
   new Promise(resolve => setTimeout(resolve, ms));
+
+function json(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      ...extraHeaders
+    }
+  });
+}
 
 function normalize(value) {
   return String(value || "")
@@ -45,26 +59,10 @@ function average(values) {
   );
 }
 
-function json(data, status = 200, extraHeaders = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
-      "Access-Control-Allow-Methods": "GET, OPTIONS",
-      ...extraHeaders
-    }
-  });
-}
-
 function hasApiErrors(errors) {
   if (!errors) return false;
 
-  if (Array.isArray(errors)) {
-    return errors.length > 0;
-  }
+  if (Array.isArray(errors)) return errors.length > 0;
 
   if (typeof errors === "object") {
     return Object.keys(errors).length > 0;
@@ -78,29 +76,129 @@ function isRateLimitMessage(message) {
     .test(String(message || ""));
 }
 
-// Creates a sequential request controller.
-// Note: this controls requests within one research operation,
-// not all simultaneous users across Cloudflare.
+// Read the shared cooldown from D1.
+async function getApiCooldown(env) {
+  const row = await env.DB.prepare(
+    "SELECT blocked_until FROM api_cooldowns WHERE service = ?"
+  )
+    .bind(COOLDOWN_SERVICE)
+    .first();
+
+  if (!row) return 0;
+
+  const now = Math.floor(Date.now() / 1000);
+  const remaining = Number(row.blocked_until) - now;
+
+  return Math.max(0, remaining);
+}
+
+// Save the cooldown for every app user.
+async function saveApiCooldown(env, seconds) {
+  const now = Math.floor(Date.now() / 1000);
+
+  const duration = Math.min(
+    86400,
+    Math.max(60, Number(seconds) || DEFAULT_COOLDOWN)
+  );
+
+  const blockedUntil = now + duration;
+
+  await env.DB.prepare(`
+    INSERT INTO api_cooldowns (
+      service,
+      blocked_until,
+      updated_at
+    )
+    VALUES (?, ?, ?)
+    ON CONFLICT(service) DO UPDATE SET
+      blocked_until = MAX(
+        api_cooldowns.blocked_until,
+        excluded.blocked_until
+      ),
+      updated_at = excluded.updated_at
+  `)
+    .bind(COOLDOWN_SERVICE, blockedUntil, now)
+    .run();
+
+  return duration;
+}
+
+function getRetrySeconds(response) {
+  const header = response.headers.get("Retry-After");
+
+  if (header) {
+    const seconds = Number(header);
+
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.ceil(seconds);
+    }
+
+    const date = Date.parse(header);
+
+    if (Number.isFinite(date)) {
+      return Math.max(
+        1,
+        Math.ceil((date - Date.now()) / 1000)
+      );
+    }
+  }
+
+  return DEFAULT_COOLDOWN;
+}
+
+function createRateLimitError(seconds) {
+  const error = new Error(
+    "API-Football rate limit reached. Please try again later."
+  );
+
+  error.rateLimit = true;
+  error.retryAfter = seconds;
+
+  return error;
+}
+
+// One request controller for this research operation.
 function createRequestController() {
   let lastRequestAt = 0;
 
   return async function request(env, path) {
-    const now = Date.now();
-    const elapsed = now - lastRequestAt;
-    const wait = Math.max(0, REQUEST_GAP - elapsed);
+
+    // Check the GLOBAL cooldown before every API request.
+    const remaining = await getApiCooldown(env);
+
+    if (remaining > 0) {
+      throw createRateLimitError(remaining);
+    }
+
+    // Maintain the existing 15-second request gap.
+    const elapsed = Date.now() - lastRequestAt;
+
+    const wait = Math.max(
+      0,
+      REQUEST_GAP - elapsed
+    );
 
     if (wait > 0) {
       await sleep(wait);
     }
 
-    // Update before every attempt, including failed attempts.
+    // Check again after waiting.
+    const remainingAfterWait = await getApiCooldown(env);
+
+    if (remainingAfterWait > 0) {
+      throw createRateLimitError(remainingAfterWait);
+    }
+
     lastRequestAt = Date.now();
 
-    const response = await fetch(`${API_BASE}${path}`, {
-      headers: {
-        "x-apisports-key": env.API_FOOTBALL_KEY
+    const response = await fetch(
+      `${API_BASE}${path}`,
+      {
+        headers: {
+          "x-apisports-key": env.API_FOOTBALL_KEY
+        }
       }
-    });
+    );
 
     let data;
 
@@ -112,25 +210,27 @@ function createRequestController() {
       );
     }
 
-    const apiErrorText = JSON.stringify(data.errors || {});
+    const apiErrorText = JSON.stringify(
+      data.errors || {}
+    );
 
+    // Detect and save provider rate limits.
     if (
       response.status === 429 ||
       isRateLimitMessage(apiErrorText)
     ) {
-      const error = new Error(
-        "API-Football rate limit reached. Please try again later."
-      );
+      const retrySeconds = getRetrySeconds(response);
 
-      error.rateLimit = true;
+      try {
+        await saveApiCooldown(env, retrySeconds);
+      } catch (dbError) {
+        console.error(
+          "Could not save API cooldown:",
+          dbError
+        );
+      }
 
-      const retryHeader = response.headers.get("Retry-After");
-
-      error.retryAfter =
-        Number(retryHeader) ||
-        3600;
-
-      throw error;
+      throw createRateLimitError(retrySeconds);
     }
 
     if (!response.ok) {
@@ -300,7 +400,6 @@ export async function onRequest(context) {
   }
 
   try {
-    // Keep Premium protection.
     const access = await requirePremium(request, env);
 
     if (!access.allowed) {
@@ -316,6 +415,13 @@ export async function onRequest(context) {
       return json({
         success: false,
         error: "API-Football key is missing."
+      }, 500);
+    }
+
+    if (!env.DB) {
+      return json({
+        success: false,
+        error: "D1 database binding DB is missing."
       }, 500);
     }
 
@@ -338,15 +444,20 @@ export async function onRequest(context) {
       }, 400);
     }
 
-    // Cloudflare Cache API.
+    // First reuse existing cached research.
     const cache = caches.default;
 
-    const cacheUrl = new URL("/api/research", url.origin);
+    const cacheUrl = new URL(
+      "/api/research",
+      url.origin
+    );
 
     cacheUrl.searchParams.set("fixture", fixtureId);
     cacheUrl.searchParams.set("section", section);
 
-    const cacheKey = new Request(cacheUrl.toString());
+    const cacheKey = new Request(
+      cacheUrl.toString()
+    );
 
     const cached = await cache.match(cacheKey);
 
@@ -359,13 +470,19 @@ export async function onRequest(context) {
       });
     }
 
-    // One controller for all API requests in this operation.
+    // Check global cooldown before starting research.
+    const remaining = await getApiCooldown(env);
+
+    if (remaining > 0) {
+      throw createRateLimitError(remaining);
+    }
+
     const requestApi = createRequestController();
 
     let result;
 
     if (section === "history") {
-      // Request 1: fixture information.
+
       const fixture = await getFixture(
         requestApi,
         env,
@@ -389,16 +506,12 @@ export async function onRequest(context) {
         }, 502);
       }
 
-      // Request 2: home team history.
-      // The controller enforces the 15-second gap.
       const homeMatches = await getLastMatches(
         requestApi,
         env,
         home.id
       );
 
-      // Request 3: away team history.
-      // This is deliberately sequential, not Promise.all.
       const awayMatches = await getLastMatches(
         requestApi,
         env,
@@ -439,6 +552,7 @@ export async function onRequest(context) {
       };
 
     } else {
+
       const paths = {
         fixture: `/fixtures?id=${fixtureId}`,
         statistics: `/fixtures/statistics?fixture=${fixtureId}`,
@@ -466,7 +580,7 @@ export async function onRequest(context) {
       };
     }
 
-    // Cache successful research.
+    // Save successful research.
     await cache.put(
       cacheKey,
       new Response(JSON.stringify(result), {
@@ -481,16 +595,21 @@ export async function onRequest(context) {
     return json(result);
 
   } catch (error) {
+
     if (error.rateLimit) {
       return json({
         success: false,
         rateLimit: true,
-        retryAfter: error.retryAfter || 3600,
+        retryAfter: error.retryAfter || DEFAULT_COOLDOWN,
         error: error.message
       }, 429, {
-        "Retry-After": String(error.retryAfter || 3600)
+        "Retry-After": String(
+          error.retryAfter || DEFAULT_COOLDOWN
+        )
       });
     }
+
+    console.error("Deep Research error:", error);
 
     return json({
       success: false,
