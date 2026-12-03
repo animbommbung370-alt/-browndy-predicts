@@ -1,5 +1,10 @@
 import { requirePremium } from "./premium.js";
 
+const CACHE_TIMES = {
+  fixture: 3600,
+  researchMatch: 21600
+};
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
@@ -34,8 +39,6 @@ function teamMatches(requested, actual) {
   if (!a || !b) return false;
   if (a === b) return true;
 
-  // Allow a shorter name to match a longer provider name.
-  // Avoid matching very short names.
   return Math.min(a.length, b.length) >= 5 &&
     (a.includes(b) || b.includes(a));
 }
@@ -59,60 +62,62 @@ export async function onRequest({ request, env }) {
     }, 405);
   }
 
-  const access = await requirePremium(request, env);
-
-  if (!access.allowed) {
-    return json({
-      success: false,
-      error: access.error,
-      login_required: access.status === 401,
-      subscription_required: access.status === 403
-    }, access.status);
-  }
-
-  if (!env.API_FOOTBALL_KEY) {
-    return json({
-      success: false,
-      error: "API-Football key is missing."
-    }, 500);
-  }
-
-  const url = new URL(request.url);
-
-  const home = (url.searchParams.get("home") || "").trim();
-  const away = (url.searchParams.get("away") || "").trim();
-  const date = (url.searchParams.get("date") || "").trim();
-  const competition = (url.searchParams.get("competition") || "").trim();
-
-  if (
-    !home ||
-    !away ||
-    !date ||
-    home.length > 100 ||
-    away.length > 100 ||
-    competition.length > 100 ||
-    !validDate(date)
-  ) {
-    return json({
-      success: false,
-      error: "Valid home team, away team and date are required."
-    }, 400);
-  }
-
-  const wantedHome = normalize(home);
-  const wantedAway = normalize(away);
-
-  if (!wantedHome || !wantedAway || wantedHome === wantedAway) {
-    return json({
-      success: false,
-      error: "The team names are invalid."
-    }, 400);
-  }
-
   try {
+    const access = await requirePremium(request, env);
+
+    if (!access.allowed) {
+      return json({
+        success: false,
+        error: access.error || "Premium access is required.",
+        login_required: access.status === 401,
+        subscription_required: access.status === 403
+      }, access.status || 403);
+    }
+
+    if (!env.API_FOOTBALL_KEY) {
+      return json({
+        success: false,
+        error: "API-Football key is missing."
+      }, 500);
+    }
+
+    const url = new URL(request.url);
+
+    const home = (url.searchParams.get("home") || "").trim();
+    const away = (url.searchParams.get("away") || "").trim();
+    const date = (url.searchParams.get("date") || "").trim();
+    const competition = (url.searchParams.get("competition") || "").trim();
+
+    if (
+      !home ||
+      !away ||
+      !date ||
+      home.length > 100 ||
+      away.length > 100 ||
+      competition.length > 100 ||
+      !validDate(date)
+    ) {
+      return json({
+        success: false,
+        error: "Valid home team, away team and date are required."
+      }, 400);
+    }
+
+    const wantedHome = normalize(home);
+    const wantedAway = normalize(away);
+
+    if (!wantedHome || !wantedAway || wantedHome === wantedAway) {
+      return json({
+        success: false,
+        error: "The team names are invalid."
+      }, 400);
+    }
+
     const cache = caches.default;
 
+    // Cache key for matching the requested fixture.
     const cacheUrl = new URL("/api/research-match", url.origin);
+
     cacheUrl.searchParams.set("home", wantedHome);
     cacheUrl.searchParams.set("away", wantedAway);
     cacheUrl.searchParams.set("date", date);
@@ -132,6 +137,7 @@ export async function onRequest({ request, env }) {
       });
     }
 
+    // Search API-Football for fixtures on the requested date.
     const apiUrl = new URL(
       "https://v3.football.api-sports.io/fixtures"
     );
@@ -155,10 +161,15 @@ export async function onRequest({ request, env }) {
       }, 502);
     }
 
-    if (response.status === 429) {
+    if (
+      response.status === 429 ||
+      /rate.?limit|too many requests|requests per minute|requests per day/i
+        .test(JSON.stringify(data.errors || {}))
+    ) {
       return json({
         success: false,
         rateLimit: true,
+        retryAfter: 3600,
         error: "API-Football request limit reached. Please try again later."
       }, 429);
     }
@@ -235,12 +246,58 @@ export async function onRequest({ request, env }) {
       competition: match.league?.name || "Unknown competition"
     };
 
+    // Save the fixture-matching result for six hours.
     await cache.put(
       cacheKey,
       new Response(JSON.stringify(result), {
         headers: {
           "Content-Type": "application/json",
-          "Cache-Control": "public, max-age=21600"
+          "Cache-Control": `public, max-age=${CACHE_TIMES.researchMatch}`
+        }
+      })
+    );
+
+    // IMPORTANT:
+    // Also save the complete fixture information in the
+    // research endpoint's cache so the fixture section
+    // can reuse it without another API-Football request.
+
+    const researchCacheUrl = new URL(
+      "/api/research",
+      url.origin
+    );
+
+    researchCacheUrl.searchParams.set(
+      "fixture",
+      String(match.fixture.id)
+    );
+
+    researchCacheUrl.searchParams.set(
+      "section",
+      "fixture"
+    );
+
+    const researchCacheKey = new Request(
+      researchCacheUrl.toString()
+    );
+
+    const fixtureResearch = {
+      success: true,
+      fixture: String(match.fixture.id),
+      section: "fixture",
+      research: {
+        fixture: [match]
+      },
+      updatedAt: new Date().toISOString(),
+      cachedFor: CACHE_TIMES.fixture
+    };
+
+    await cache.put(
+      researchCacheKey,
+      new Response(JSON.stringify(fixtureResearch), {
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": `public, max-age=${CACHE_TIMES.fixture}`
         }
       })
     );
