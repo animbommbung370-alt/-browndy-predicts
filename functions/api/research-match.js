@@ -1,16 +1,15 @@
 import { requirePremium } from "./premium.js";
 
-const CACHE_TIMES = {
-  fixture: 3600,
-  researchMatch: 21600
-};
+const SERVICE = "api-football";
+const DEFAULT_COOLDOWN = 3600;
 
-const json = (data, status = 200) =>
+const json = (data, status = 200, extraHeaders = {}) =>
   new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      ...extraHeaders
     }
   });
 
@@ -41,6 +40,102 @@ function teamMatches(requested, actual) {
 
   return Math.min(a.length, b.length) >= 5 &&
     (a.includes(b) || b.includes(a));
+}
+
+function hasApiErrors(errors) {
+  if (!errors) return false;
+  if (Array.isArray(errors)) return errors.length > 0;
+
+  if (typeof errors === "object") {
+    return Object.keys(errors).length > 0;
+  }
+
+  return Boolean(errors);
+}
+
+function isRateLimitMessage(message) {
+  return /rate.?limit|too many requests|requests per minute|requests per day/i
+    .test(String(message || ""));
+}
+
+function getRetrySeconds(response) {
+  const header = response.headers.get("Retry-After");
+
+  if (header) {
+    const seconds = Number(header);
+
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.ceil(seconds);
+    }
+
+    const date = Date.parse(header);
+
+    if (Number.isFinite(date)) {
+      return Math.max(
+        1,
+        Math.ceil((date - Date.now()) / 1000)
+      );
+    }
+  }
+
+  return DEFAULT_COOLDOWN;
+}
+
+async function getApiCooldown(env) {
+  const row = await env.DB.prepare(
+    "SELECT blocked_until FROM api_cooldowns WHERE service = ?"
+  )
+    .bind(SERVICE)
+    .first();
+
+  if (!row) return 0;
+
+  return Math.max(
+    0,
+    Number(row.blocked_until) -
+      Math.floor(Date.now() / 1000)
+  );
+}
+
+async function saveApiCooldown(env, seconds) {
+  const now = Math.floor(Date.now() / 1000);
+
+  const duration = Math.min(
+    86400,
+    Math.max(60, Number(seconds) || DEFAULT_COOLDOWN)
+  );
+
+  const blockedUntil = now + duration;
+
+  await env.DB.prepare(`
+    INSERT INTO api_cooldowns (
+      service,
+      blocked_until,
+      updated_at
+    )
+    VALUES (?, ?, ?)
+    ON CONFLICT(service) DO UPDATE SET
+      blocked_until = MAX(
+        api_cooldowns.blocked_until,
+        excluded.blocked_until
+      ),
+      updated_at = excluded.updated_at
+  `)
+    .bind(SERVICE, blockedUntil, now)
+    .run();
+
+  return duration;
+}
+
+function rateLimitResponse(seconds) {
+  return json({
+    success: false,
+    rateLimit: true,
+    retryAfter: seconds,
+    error: "API-Football request limit reached. Please try again later."
+  }, 429, {
+    "Retry-After": String(seconds)
+  });
 }
 
 export async function onRequest({ request, env }) {
@@ -81,6 +176,13 @@ export async function onRequest({ request, env }) {
       }, 500);
     }
 
+    if (!env.DB) {
+      return json({
+        success: false,
+        error: "D1 database binding DB is missing."
+      }, 500);
+    }
+
     const url = new URL(request.url);
 
     const home = (url.searchParams.get("home") || "").trim();
@@ -115,8 +217,10 @@ export async function onRequest({ request, env }) {
 
     const cache = caches.default;
 
-    // Cache key for matching the requested fixture.
-    const cacheUrl = new URL("/api/research-match", url.origin);
+    const cacheUrl = new URL(
+      "/api/research-match",
+      url.origin
+    );
 
     cacheUrl.searchParams.set("home", wantedHome);
     cacheUrl.searchParams.set("away", wantedAway);
@@ -125,6 +229,7 @@ export async function onRequest({ request, env }) {
 
     const cacheKey = new Request(cacheUrl.toString());
 
+    // Reuse an existing fixture match before checking cooldown.
     const cached = await cache.match(cacheKey);
 
     if (cached) {
@@ -137,7 +242,13 @@ export async function onRequest({ request, env }) {
       });
     }
 
-    // Search API-Football for fixtures on the requested date.
+    // Check the shared D1 cooldown.
+    const remaining = await getApiCooldown(env);
+
+    if (remaining > 0) {
+      return rateLimitResponse(remaining);
+    }
+
     const apiUrl = new URL(
       "https://v3.football.api-sports.io/fixtures"
     );
@@ -163,21 +274,20 @@ export async function onRequest({ request, env }) {
 
     if (
       response.status === 429 ||
-      /rate.?limit|too many requests|requests per minute|requests per day/i
-        .test(JSON.stringify(data.errors || {}))
+      isRateLimitMessage(JSON.stringify(data.errors || {}))
     ) {
-      return json({
-        success: false,
-        rateLimit: true,
-        retryAfter: 3600,
-        error: "API-Football request limit reached. Please try again later."
-      }, 429);
+      const seconds = getRetrySeconds(response);
+
+      try {
+        await saveApiCooldown(env, seconds);
+      } catch (dbError) {
+        console.error("Could not save API cooldown:", dbError);
+      }
+
+      return rateLimitResponse(seconds);
     }
 
-    if (
-      !response.ok ||
-      (data.errors && Object.keys(data.errors).length > 0)
-    ) {
+    if (!response.ok || hasApiErrors(data.errors)) {
       return json({
         success: false,
         error: data.errors || "API-Football request failed."
@@ -246,22 +356,18 @@ export async function onRequest({ request, env }) {
       competition: match.league?.name || "Unknown competition"
     };
 
-    // Save the fixture-matching result for six hours.
+    // Save fixture matching for six hours.
     await cache.put(
       cacheKey,
       new Response(JSON.stringify(result), {
         headers: {
           "Content-Type": "application/json",
-          "Cache-Control": `public, max-age=${CACHE_TIMES.researchMatch}`
+          "Cache-Control": "public, max-age=21600"
         }
       })
     );
 
-    // IMPORTANT:
-    // Also save the complete fixture information in the
-    // research endpoint's cache so the fixture section
-    // can reuse it without another API-Football request.
-
+    // Save fixture details for the research fixture section.
     const researchCacheUrl = new URL(
       "/api/research",
       url.origin
@@ -289,7 +395,7 @@ export async function onRequest({ request, env }) {
         fixture: [match]
       },
       updatedAt: new Date().toISOString(),
-      cachedFor: CACHE_TIMES.fixture
+      cachedFor: 3600
     };
 
     await cache.put(
@@ -297,7 +403,7 @@ export async function onRequest({ request, env }) {
       new Response(JSON.stringify(fixtureResearch), {
         headers: {
           "Content-Type": "application/json",
-          "Cache-Control": `public, max-age=${CACHE_TIMES.fixture}`
+          "Cache-Control": "public, max-age=3600"
         }
       })
     );
@@ -305,6 +411,8 @@ export async function onRequest({ request, env }) {
     return json(result);
 
   } catch (error) {
+    console.error("Research match error:", error);
+
     return json({
       success: false,
       error: error.message || "Fixture matching failed."
