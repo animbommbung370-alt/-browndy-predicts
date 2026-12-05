@@ -67,9 +67,11 @@ function average(values) {
 function hasApiErrors(errors) {
   if (!errors) return false;
   if (Array.isArray(errors)) return errors.length > 0;
+
   if (typeof errors === "object") {
     return Object.keys(errors).length > 0;
   }
+
   return Boolean(errors);
 }
 
@@ -797,6 +799,123 @@ async function runApiFootballResearch(env, fixtureId, section) {
   return requestApi(env, paths[section]);
 }
 
+/* Match the API-Football fixture to the same SportAPI fixture. */
+
+function normalizeTeamName(value = "") {
+  return String(value)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\b(fc|cf|sc|afc|club)\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function sameTeamName(a, b) {
+  const first = normalizeTeamName(a);
+  const second = normalizeTeamName(b);
+
+  return Boolean(
+    first &&
+    second &&
+    (
+      first === second ||
+      first.includes(second) ||
+      second.includes(first)
+    )
+  );
+}
+
+async function findSportFixtureForBackup(
+  env,
+  cache,
+  origin,
+  fixtureId
+) {
+  const fixtureUrl = new URL(
+    "/api/research",
+    origin
+  );
+
+  fixtureUrl.searchParams.set("fixture", fixtureId);
+  fixtureUrl.searchParams.set("section", "fixture");
+
+  const saved = await cache.match(
+    new Request(fixtureUrl.toString())
+  );
+
+  if (!saved) {
+    throw new Error(
+      "Cannot find the saved fixture details needed to match this game on SportAPI."
+    );
+  }
+
+  const savedData = await saved.json();
+  const fixture = savedData.research?.fixture?.[0];
+
+  const home = fixture?.teams?.home?.name;
+  const away = fixture?.teams?.away?.name;
+  const competition = fixture?.league?.name || "";
+  const date = fixture?.fixture?.date?.slice(0, 10);
+
+  if (!home || !away || !date) {
+    throw new Error(
+      "Saved fixture is missing the team names or match date."
+    );
+  }
+
+  const result = await sportApiRequest(
+    env,
+    `/fixtures/date/${encodeURIComponent(date)}`
+  );
+
+  const fixtures = Array.isArray(result.data)
+    ? result.data
+    : Array.isArray(result.data?.fixtures)
+      ? result.data.fixtures
+      : [];
+
+  const candidates = fixtures.filter(item => {
+    const sportHome =
+      item.home_team || item.home?.name || "";
+
+    const sportAway =
+      item.away_team || item.away?.name || "";
+
+    const sportCompetition =
+      item.league_name || "";
+
+    return (
+      sameTeamName(home, sportHome) &&
+      sameTeamName(away, sportAway) &&
+      (
+        !competition ||
+        !sportCompetition ||
+        sameTeamName(competition, sportCompetition)
+      )
+    );
+  });
+
+  if (candidates.length === 0) {
+    throw new Error(
+      "SportAPI could not find the same fixture for this match."
+    );
+  }
+
+  if (candidates.length > 1) {
+    throw new Error(
+      "SportAPI found multiple possible fixtures. The backup match could not be identified safely."
+    );
+  }
+
+  if (!candidates[0].id) {
+    throw new Error(
+      "SportAPI found the match but did not return a fixture ID."
+    );
+  }
+
+  return candidates[0];
+}
+
 async function readCache(cache, key) {
   try {
     const cached = await cache.match(key);
@@ -861,7 +980,7 @@ export async function onRequest(context) {
   }
 
   try {
-    // Premium verification: matches premium.js.
+    // Premium verification.
     const access = await requirePremium(request, env);
 
     if (!access.allowed) {
@@ -933,6 +1052,8 @@ export async function onRequest(context) {
     }
 
     let data;
+    let unavailable = false;
+    let unavailableMessage = "";
 
     if (isSportApiFixture) {
       currentProvider = "SportAPI";
@@ -964,17 +1085,63 @@ export async function onRequest(context) {
     } else {
       currentProvider = "API-Football";
 
-      if (!env.API_FOOTBALL_KEY) {
-        throw new Error(
-          "API_FOOTBALL_KEY is missing from Cloudflare environment secrets."
-        );
-      }
+      try {
+        if (!env.API_FOOTBALL_KEY) {
+          throw new Error(
+            "API_FOOTBALL_KEY is missing from Cloudflare environment secrets."
+          );
+        }
 
-      data = await runApiFootballResearch(
-        env,
-        fixtureId,
-        section
-      );
+        data = await runApiFootballResearch(
+          env,
+          fixtureId,
+          section
+        );
+
+      } catch (error) {
+        if (!error.rateLimit) {
+          throw error;
+        }
+
+        console.warn(
+          `API-Football limit reached for ${section}. Switching to SportAPI.`
+        );
+
+        currentProvider = "SportAPI backup";
+
+        if (section === "injuries") {
+          data = [];
+
+          unavailable = true;
+
+          unavailableMessage =
+            "API-Football reached its limit. SportAPI does not provide an injuries endpoint.";
+
+        } else if (section === "history") {
+          data = {
+            unavailable: true,
+            message:
+              "API-Football reached its limit. SportAPI cannot provide the same last-10-match team history."
+          };
+
+          unavailable = true;
+          unavailableMessage = data.message;
+
+        } else {
+          const sportFixture = await findSportFixtureForBackup(
+            env,
+            cache,
+            url.origin,
+            fixtureId
+          );
+
+          data = await runSportResearch(
+            env,
+            `sportapi:${sportFixture.id}`,
+            section
+          );
+        }
+      }
     }
 
     let research;
@@ -1005,6 +1172,8 @@ export async function onRequest(context) {
         ? "api-football"
         : "sportapi",
       research,
+      unavailable,
+      message: unavailableMessage || undefined,
       updatedAt: new Date().toISOString(),
       cachedFor: CACHE_TIMES[section],
       reference
