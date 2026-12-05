@@ -1,3 +1,4 @@
+
 import { requirePremium } from "./premium.js";
 
 const API_FOOTBALL = "https://v3.football.api-sports.io";
@@ -15,6 +16,16 @@ function json(data, status = 200, headers = {}) {
       ...headers
     }
   });
+}
+
+function errorMessage(error) {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+
+  if (typeof error === "string") return error;
+
+  return "An unexpected server error occurred.";
 }
 
 function normalize(value = "") {
@@ -55,9 +66,7 @@ function getRetrySeconds(response) {
 
   const seconds = Number(retryAfter);
 
-  if (Number.isFinite(seconds)) {
-    return Math.max(60, seconds);
-  }
+  if (Number.isFinite(seconds)) return Math.max(60, seconds);
 
   const date = Date.parse(retryAfter);
 
@@ -76,25 +85,32 @@ async function getApiCooldown(env, service) {
 
     if (!row) return 0;
 
-    const remaining = Number(row.blocked_until) - Math.floor(Date.now() / 1000);
+    const remaining =
+      Number(row.blocked_until) - Math.floor(Date.now() / 1000);
 
     return Math.max(0, remaining);
-  } catch {
+  } catch (error) {
+    console.error(`[${service}] Cooldown read failed:`, errorMessage(error));
     return 0;
   }
 }
 
 async function saveApiCooldown(env, service, seconds) {
   const now = Math.floor(Date.now() / 1000);
-  const blockedUntil = now + Math.max(60, Number(seconds) || DEFAULT_COOLDOWN);
+  const blockedUntil =
+    now + Math.max(60, Number(seconds) || DEFAULT_COOLDOWN);
 
-  await env.DB.prepare(`
-    INSERT INTO api_cooldowns (service, blocked_until, updated_at)
-    VALUES (?, ?, ?)
-    ON CONFLICT(service) DO UPDATE SET
-      blocked_until = MAX(api_cooldowns.blocked_until, excluded.blocked_until),
-      updated_at = excluded.updated_at
-  `).bind(service, blockedUntil, now).run();
+  try {
+    await env.DB.prepare(`
+      INSERT INTO api_cooldowns (service, blocked_until, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(service) DO UPDATE SET
+        blocked_until = MAX(api_cooldowns.blocked_until, excluded.blocked_until),
+        updated_at = excluded.updated_at
+    `).bind(service, blockedUntil, now).run();
+  } catch (error) {
+    console.error(`[${service}] Cooldown save failed:`, errorMessage(error));
+  }
 }
 
 function cacheKey(url) {
@@ -102,31 +118,31 @@ function cacheKey(url) {
 }
 
 async function getCachedMatch(cache, key) {
-  if (!cache) return null;
-
-  const response = await cache.match(key);
-
-  if (!response) return null;
-
   try {
+    const response = await cache.match(key);
+    if (!response) return null;
+
     return await response.json();
-  } catch {
+  } catch (error) {
+    console.error("Fixture cache read failed:", errorMessage(error));
     return null;
   }
 }
 
 async function saveMatchCache(cache, key, data) {
-  if (!cache) return;
-
-  await cache.put(
-    key,
-    new Response(JSON.stringify(data), {
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": `public, max-age=${CACHE_TTL}`
-      }
-    })
-  );
+  try {
+    await cache.put(
+      key,
+      new Response(JSON.stringify(data), {
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": `public, max-age=${CACHE_TTL}`
+        }
+      })
+    );
+  } catch (error) {
+    console.error("Fixture cache save failed:", errorMessage(error));
+  }
 }
 
 function normalizeSportFixture(item) {
@@ -145,10 +161,7 @@ function normalizeSportFixture(item) {
         long: item.status || "Not available",
         elapsed: null
       },
-      venue: {
-        name: null,
-        city: null
-      }
+      venue: { name: null, city: null }
     },
     league: {
       id: item.league_id || null,
@@ -178,10 +191,7 @@ function normalizeSportFixture(item) {
       away: item.away_score ?? null
     },
     score: {
-      halftime: {
-        home: null,
-        away: null
-      },
+      halftime: { home: null, away: null },
       fulltime: {
         home: item.home_score ?? null,
         away: item.away_score ?? null
@@ -193,7 +203,7 @@ function normalizeSportFixture(item) {
 async function findWithSportAPI(env, home, away, date, competition) {
   if (!env.SPORTAPI_KEY) {
     return {
-      error: "SportAPI backup is not configured.",
+      error: "SportAPI backup is not configured. Add SPORTAPI_KEY to your server secrets.",
       status: 503
     };
   }
@@ -202,7 +212,7 @@ async function findWithSportAPI(env, home, away, date, competition) {
 
   if (cooldown > 0) {
     return {
-      error: "SportAPI backup is temporarily cooling down.",
+      error: `SportAPI backup is cooling down. Try again in ${cooldown} seconds.`,
       status: 429,
       retryAfter: cooldown
     };
@@ -221,9 +231,11 @@ async function findWithSportAPI(env, home, away, date, competition) {
         }
       }
     );
-  } catch {
+  } catch (error) {
+    console.error("SportAPI connection error:", errorMessage(error));
+
     return {
-      error: "SportAPI backup could not be reached.",
+      error: "Could not connect to SportAPI. Check the server network or provider availability.",
       status: 503
     };
   }
@@ -233,15 +245,17 @@ async function findWithSportAPI(env, home, away, date, competition) {
     await saveApiCooldown(env, "sportapi", retryAfter);
 
     return {
-      error: "SportAPI backup has reached its request limit.",
+      error: "SportAPI has reached its request limit.",
       status: 429,
       retryAfter
     };
   }
 
   if (!response.ok) {
+    console.error(`SportAPI returned HTTP ${response.status}.`);
+
     return {
-      error: `SportAPI backup returned HTTP ${response.status}.`,
+      error: `SportAPI returned HTTP ${response.status}. Check the SportAPI account, endpoint and subscription.`,
       status: 502
     };
   }
@@ -252,26 +266,27 @@ async function findWithSportAPI(env, home, away, date, competition) {
     result = await response.json();
   } catch {
     return {
-      error: "SportAPI returned an invalid response.",
+      error: "SportAPI returned a response that was not valid JSON.",
       status: 502
     };
   }
 
   if (result.success === false) {
-    const message = result.message || result.error || "SportAPI request failed.";
+    const message =
+      result.message || result.error || "SportAPI request failed.";
 
     if (isRateLimitMessage(message)) {
       await saveApiCooldown(env, "sportapi", DEFAULT_COOLDOWN);
 
       return {
-        error: message,
+        error: String(message),
         status: 429,
         retryAfter: DEFAULT_COOLDOWN
       };
     }
 
     return {
-      error: message,
+      error: String(message),
       status: 502
     };
   }
@@ -300,14 +315,14 @@ async function findWithSportAPI(env, home, away, date, competition) {
 
   if (candidates.length === 0) {
     return {
-      error: "No matching fixture was found using either provider.",
+      error: "No matching fixture was found using SportAPI.",
       status: 404
     };
   }
 
   if (candidates.length > 1) {
     return {
-      error: "More than one matching fixture was found. Please provide the competition.",
+      error: "Multiple matching fixtures were found. Please provide the competition.",
       status: 409
     };
   }
@@ -330,7 +345,7 @@ async function findWithSportAPI(env, home, away, date, competition) {
 async function findWithApiFootball(env, home, away, date, competition) {
   if (!env.API_FOOTBALL_KEY) {
     return {
-      error: "API-Football key is not configured.",
+      error: "API-Football key is not configured. Add API_FOOTBALL_KEY to your server secrets.",
       status: 503
     };
   }
@@ -339,7 +354,7 @@ async function findWithApiFootball(env, home, away, date, competition) {
 
   if (cooldown > 0) {
     return {
-      error: "API-Football is cooling down.",
+      error: `API-Football is cooling down. Try again in ${cooldown} seconds.`,
       status: 429,
       retryAfter: cooldown
     };
@@ -356,9 +371,11 @@ async function findWithApiFootball(env, home, away, date, competition) {
         }
       }
     );
-  } catch {
+  } catch (error) {
+    console.error("API-Football connection error:", errorMessage(error));
+
     return {
-      error: "API-Football could not be reached.",
+      error: "Could not connect to API-Football. Check the network or provider availability.",
       status: 503
     };
   }
@@ -376,7 +393,7 @@ async function findWithApiFootball(env, home, away, date, competition) {
 
   if (!response.ok) {
     return {
-      error: `API-Football returned HTTP ${response.status}.`,
+      error: `API-Football returned HTTP ${response.status}. Check your API subscription and key.`,
       status: 502
     };
   }
@@ -387,31 +404,36 @@ async function findWithApiFootball(env, home, away, date, competition) {
     result = await response.json();
   } catch {
     return {
-      error: "API-Football returned an invalid response.",
+      error: "API-Football returned a response that was not valid JSON.",
       status: 502
     };
   }
 
   if (result.errors && Object.keys(result.errors).length > 0) {
-    const message = JSON.stringify(result.errors);
+    const message = Object.values(result.errors)
+      .flat()
+      .map(value => typeof value === "string" ? value : JSON.stringify(value))
+      .join("; ") || "API-Football returned an API error.";
 
     if (isRateLimitMessage(message)) {
       await saveApiCooldown(env, "api-football", DEFAULT_COOLDOWN);
 
       return {
-        error: "API-Football rate limit reached.",
+        error: message,
         status: 429,
         retryAfter: DEFAULT_COOLDOWN
       };
     }
 
     return {
-      error: "API-Football returned an API error.",
+      error: message,
       status: 502
     };
   }
 
-  const fixtures = Array.isArray(result.response) ? result.response : [];
+  const fixtures = Array.isArray(result.response)
+    ? result.response
+    : [];
 
   const candidates = fixtures.filter(match => {
     const homeName = match.teams?.home?.name || "";
@@ -430,14 +452,14 @@ async function findWithApiFootball(env, home, away, date, competition) {
 
   if (candidates.length === 0) {
     return {
-      error: "No matching fixture was found.",
+      error: "No matching fixture was found using API-Football.",
       status: 404
     };
   }
 
   if (candidates.length > 1) {
     return {
-      error: "More than one matching fixture was found. Please provide the competition.",
+      error: "Multiple matching fixtures were found. Please provide the competition.",
       status: 409
     };
   }
@@ -457,102 +479,100 @@ async function findWithApiFootball(env, home, away, date, competition) {
 }
 
 async function seedFixtureResearch(request, fixtureId, match) {
-  const url = new URL("/api/research", request.url);
-  url.searchParams.set("fixture", fixtureId);
-  url.searchParams.set("section", "fixture");
+  try {
+    const url = new URL("/api/research", request.url);
+    url.searchParams.set("fixture", fixtureId);
+    url.searchParams.set("section", "fixture");
 
-  const payload = {
-    success: true,
-    fixture: String(fixtureId),
-    section: "fixture",
-    provider: match.provider,
-    research: {
-      fixture: [match.normalizedFixture]
-    },
-    updatedAt: new Date().toISOString(),
-    cachedFor: 3600
-  };
+    const payload = {
+      success: true,
+      fixture: String(fixtureId),
+      section: "fixture",
+      provider: match.provider,
+      research: {
+        fixture: [match.normalizedFixture]
+      },
+      updatedAt: new Date().toISOString(),
+      cachedFor: 3600
+    };
 
-  const cache = caches.default;
-
-  await cache.put(
-    new Request(url.toString()),
-    new Response(JSON.stringify(payload), {
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "public, max-age=3600"
-      }
-    })
-  );
+    await caches.default.put(
+      new Request(url.toString()),
+      new Response(JSON.stringify(payload), {
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "public, max-age=3600"
+        }
+      })
+    );
+  } catch (error) {
+    console.error("Could not seed fixture research cache:", errorMessage(error));
+  }
 }
 
 export async function onRequest({ request, env }) {
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204 });
-  }
+  const reference = crypto.randomUUID();
 
-  if (request.method !== "GET") {
-    return json({ success: false, error: "Method not allowed." }, 405);
-  }
+  try {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204 });
+    }
 
-  const premiumResponse = await requirePremium(request, env);
+    if (request.method !== "GET") {
+      return json({
+        success: false,
+        error: "Method not allowed.",
+        reference
+      }, 405);
+    }
 
-  if (premiumResponse) {
-    return premiumResponse;
-  }
+    const premiumResponse = await requirePremium(request, env);
 
-  if (!env.DB) {
-    return json({
-      success: false,
-      error: "Database binding DB is missing."
-    }, 500);
-  }
+    if (premiumResponse) return premiumResponse;
 
-  const url = new URL(request.url);
+    if (!env.DB) {
+      return json({
+        success: false,
+        error: "Database binding DB is missing. Check your Cloudflare D1 binding.",
+        reference
+      }, 500);
+    }
 
-  const home = (url.searchParams.get("home") || "").trim();
-  const away = (url.searchParams.get("away") || "").trim();
-  const date = (url.searchParams.get("date") || "").trim();
-  const competition = (url.searchParams.get("competition") || "").trim();
+    const url = new URL(request.url);
 
-  if (!home || !away || !date) {
-    return json({
-      success: false,
-      error: "Home team, away team and date are required."
-    }, 400);
-  }
+    const home = (url.searchParams.get("home") || "").trim();
+    const away = (url.searchParams.get("away") || "").trim();
+    const date = (url.searchParams.get("date") || "").trim();
+    const competition =
+      (url.searchParams.get("competition") || "").trim();
 
-  if (!validDate(date)) {
-    return json({
-      success: false,
-      error: "Invalid date. Use YYYY-MM-DD."
-    }, 400);
-  }
+    if (!home || !away || !date) {
+      return json({
+        success: false,
+        error: "Home team, away team and date are required.",
+        reference
+      }, 400);
+    }
 
-  const cacheUrl = new URL(request.url);
-  cacheUrl.searchParams.sort();
+    if (!validDate(date)) {
+      return json({
+        success: false,
+        error: "Invalid date. Use YYYY-MM-DD.",
+        reference
+      }, 400);
+    }
 
-  const cache = caches.default;
-  const key = cacheKey(cacheUrl);
+    const cacheUrl = new URL(request.url);
+    cacheUrl.searchParams.sort();
 
-  const cached = await getCachedMatch(cache, key);
+    const cache = caches.default;
+    const key = cacheKey(cacheUrl);
 
-  if (cached) {
-    return json(cached);
-  }
+    const cached = await getCachedMatch(cache, key);
 
-  // Try API-Football first.
-  let match = await findWithApiFootball(
-    env,
-    home,
-    away,
-    date,
-    competition
-  );
+    if (cached) return json(cached);
 
-  // Use SportAPI when API-Football is unavailable or rate-limited.
-  if (!match.success && [429, 502, 503].includes(match.status)) {
-    const backup = await findWithSportAPI(
+    let match = await findWithApiFootball(
       env,
       home,
       away,
@@ -560,39 +580,65 @@ export async function onRequest({ request, env }) {
       competition
     );
 
-    if (backup.success) {
-      match = backup;
-    } else {
+    if (!match.success && [429, 502, 503].includes(match.status)) {
+      const backup = await findWithSportAPI(
+        env,
+        home,
+        away,
+        date,
+        competition
+      );
+
+      if (backup.success) {
+        match = backup;
+      } else {
+        const combinedError =
+          `API-Football: ${match.error} SportAPI backup: ${backup.error}`;
+
+        console.error(`[${reference}] ${combinedError}`);
+
+        return json({
+          success: false,
+          error: combinedError,
+          provider: "api-football + sportapi",
+          retryAfter: backup.retryAfter || match.retryAfter || null,
+          reference
+        }, backup.status || match.status || 503);
+      }
+    }
+
+    if (!match.success) {
       return json({
         success: false,
-        error: backup.error || match.error,
-        provider: "sportapi",
-        retryAfter: backup.retryAfter || match.retryAfter || null
-      }, backup.status || match.status || 503);
+        error: match.error || "Unable to find this fixture.",
+        reference
+      }, match.status || 500);
     }
-  }
 
-  if (!match.success) {
+    const responseData = {
+      success: true,
+      fixture: String(match.fixture),
+      provider: match.provider,
+      home: match.home,
+      away: match.away,
+      date: match.date,
+      competition: match.competition
+    };
+
+    await saveMatchCache(cache, key, responseData);
+    await seedFixtureResearch(request, match.fixture, match);
+
+    return json(responseData);
+
+  } catch (error) {
+    const message = errorMessage(error);
+
+    console.error(`[${reference}] Research-match server error:`, message);
+
     return json({
       success: false,
-      error: match.error || "Unable to find this fixture."
-    }, match.status || 500);
+      error: `Research-match server error: ${message}`,
+      reference
+    }, 500);
   }
-
-  const responseData = {
-    success: true,
-    fixture: String(match.fixture),
-    provider: match.provider,
-    home: match.home,
-    away: match.away,
-    date: match.date,
-    competition: match.competition
-  };
-
-  await saveMatchCache(cache, key, responseData);
-
-  // Cache the normalized fixture for the next research request.
-  await seedFixtureResearch(request, match.fixture, match);
-
-  return json(responseData);
 }
