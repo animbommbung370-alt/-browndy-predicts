@@ -11,8 +11,11 @@ function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
       ...headers
     }
   });
@@ -515,7 +518,14 @@ export async function onRequest({ request, env }) {
 
   try {
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204 });
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization",
+          "Access-Control-Allow-Methods": "GET, OPTIONS"
+        }
+      });
     }
 
     if (request.method !== "GET") {
@@ -526,9 +536,16 @@ export async function onRequest({ request, env }) {
       }, 405);
     }
 
-    const premiumResponse = await requirePremium(request, env);
+    // Correct Premium verification for your premium.js.
+    const access = await requirePremium(request, env);
 
-    if (premiumResponse) return premiumResponse;
+    if (!access.allowed) {
+      return json({
+        success: false,
+        error: access.error || "Premium access required.",
+        reference
+      }, access.status || 403);
+    }
 
     if (!env.DB) {
       return json({
