@@ -1,3 +1,4 @@
+
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "browndy-predicts",
@@ -5,5 +6,12 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": [
     "nodejs_compat"
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "browndy123",
+      "database_id": "592b8b04-0257-4752-8fcf-aee476374d8c"
+    }
   ]
 }
