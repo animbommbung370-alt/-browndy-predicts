@@ -215,7 +215,6 @@ const STORAGE = "browndy_predictions_v2";
 const FIXTURES_CACHE = "browndy_fixtures_cache_v1";
 const TOKEN_KEY = "browndy_customer_token";
 
-/* Deep Research local cache. */
 const RESEARCH_CACHE_KEY = "browndy_research_cache_v1";
 const RESEARCH_CACHE_TTL = {
   fixture: 60 * 60 * 1000,
@@ -225,7 +224,6 @@ const RESEARCH_CACHE_TTL = {
   injuries: 30 * 60 * 1000
 };
 
-/* Minimum time between actual Deep Research API requests. */
 const RESEARCH_REQUEST_GAP = 15000;
 let lastResearchRequestAt = 0;
 
@@ -322,8 +320,6 @@ function getHistory(){
 function saveHistory(history){
   localStorage.setItem(STORAGE,JSON.stringify(history));
 }
-
-/* OFFLINE FIXTURE STORAGE */
 
 function saveFixturesCache(){
   try{
@@ -745,8 +741,7 @@ async function callAI(provider,home,away,competition){
   return {provider:provider.name,...extractPrediction(data)};
 }
 
-/* DEEP RESEARCH CONTINUES IN PART 2 */
- /* =========================
+/* =========================
    DEEP RESEARCH IMPROVEMENTS
    ========================= */
 
@@ -812,7 +807,6 @@ function saveCachedResearch(fixtureId,section,data){
   writeResearchCache(cache);
 }
 
-/* Show recent historical match form and goal patterns. */
 function historicalFormSummary(home,away){
   const teams=[home,away];
 
@@ -1066,51 +1060,6 @@ async function researchRequest(url){
 
   lastResearchRequestAt=Date.now();
 
-  const response=await fetch(url,{
-    method:"GET",
-    headers:{...authHeaders()},
-    cache:"no-store"
-  });
-
-  const data=await response.json().catch(()=>({}));
-
-  if(response.status===429 || data.rateLimit===true){
-    const retryAfter=getRetrySeconds(response,data);
-    const message=retryAfter
-      ? `API-Football rate limit reached. Please wait about ${retryAfter} seconds before trying again.`
-      : "API-Football rate limit reached. Stop research for now and try again later.";
-
-    const error=new Error(message);
-    error.rateLimit=true;
-    error.retryAfter=retryAfter;
-    throw error;
-  }
-
-  if(!response.ok){
-    if(data.login_required || response.status===401){
-      throw new Error("Please log in again to use Deep Research.");
-    }
-
-    if(data.subscription_required || response.status===403){
-      throw new Error("An active Premium subscription is required for Deep Research.");
-    }
-
-    throw new Error(
-      typeof data.error==="string"
-        ? data.error
-       
-async function researchRequest(url){
-  const elapsed=Date.now()-lastResearchRequestAt;
-
-  if(lastResearchRequestAt && elapsed<RESEARCH_REQUEST_GAP){
-    const remaining=RESEARCH_REQUEST_GAP-elapsed;
-    $("researchStatus").textContent=
-      `Waiting ${Math.ceil(remaining/1000)} seconds before the next API request...`;
-    await wait(remaining);
-  }
-
-  lastResearchRequestAt=Date.now();
-
   let response;
 
   try{
@@ -1181,7 +1130,6 @@ async function researchRequest(url){
 
   return data;
 }
-
 
 function normalizeFixtureId(value){
   if(value && typeof value==="object"){
@@ -1350,7 +1298,6 @@ async function runDeepResearch(){
             fromCache:false
           });
 
-          /* Stop immediately after HTTP 429. */
           for(let remaining=index+1;remaining<RESEARCH_SECTIONS.length;remaining++){
             collected.push({
               key:RESEARCH_SECTIONS[remaining].key,
