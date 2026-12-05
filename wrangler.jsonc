@@ -13,5 +13,11 @@
       "database_name": "browndy123",
       "database_id": "592b8b04-0257-4752-8fcf-aee476374d8c"
     }
+  ],
+  "services": [
+    {
+      "binding": "RATE_LIMITER_SER",
+      "service": "browndy-rate-limiter"
+    }
   ]
 }
