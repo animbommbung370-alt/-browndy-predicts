@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -27,65 +28,146 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
 <style>
-:root{--bg:#06150f;--panel:#10271e;--panel2:#16372a;--line:#294c3a;--text:#f4fff7;--muted:#a9c0b4;--accent:#8df0ad;--warn:#ffda8a;--red:#ffaaa0}
+:root{
+  --bg:#061321;
+  --panel:#10243a;
+  --panel2:#173653;
+  --line:#294c6b;
+  --text:#f4f9ff;
+  --muted:#a9bfd4;
+  --accent:#64b5ff;
+  --blue:#2878d0;
+  --blue-soft:#102f50;
+  --green:#39c98a;
+  --green-soft:#103d30;
+  --warn:#ffda8a;
+  --red:#ffaaa0
+}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:radial-gradient(ellipse at top,#173b29 0%,transparent 45%),linear-gradient(180deg,#06150f,#0b2118 50%,#06150f);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+body{
+  margin:0;
+  background:
+    radial-gradient(ellipse at top,#173b61 0%,transparent 45%),
+    linear-gradient(180deg,#061321,#0b2035 50%,#061321);
+  color:var(--text);
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  min-height:100vh
+}
 header{max-width:1050px;margin:auto;padding:35px 18px 25px}
 .brand{font-size:11px;letter-spacing:2.5px;color:var(--accent);font-weight:900}
 .hero{padding:22px 0 12px}
-.hero-label{display:inline-block;background:#173b2a;border:1px solid #326447;color:var(--accent);padding:7px 12px;border-radius:30px;font-size:11px;font-weight:800;letter-spacing:1px}
+.hero-label{
+  display:inline-block;background:#153657;border:1px solid #3475ad;
+  color:#9ed2ff;padding:7px 12px;border-radius:30px;
+  font-size:11px;font-weight:800;letter-spacing:1px
+}
 h1{margin:17px 0 10px;font-size:clamp(35px,8vw,58px);line-height:1.05;letter-spacing:-1.8px}
 .hero h1 span{color:var(--accent)}
 p{line-height:1.6}
 .sub,.muted{color:var(--muted)}
-.hero-description{max-width:650px;font-size:16px;color:#c1d6c9}
+.hero-description{max-width:650px;font-size:16px;color:#c1d6e9}
+.responsible-note{
+  max-width:650px;margin:12px 0 0;padding:10px 12px;
+  background:#142c43;border-left:3px solid var(--warn);
+  border-radius:7px;color:#f6dfad;font-size:12px
+}
 .hero-buttons{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
 main{max-width:1050px;margin:auto;padding:0 14px 45px}
-.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0 20px;padding:9px;background:#0c2118;border:1px solid var(--line);border-radius:15px}
-button{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:11px;padding:12px 15px;font-weight:750;cursor:pointer;transition:transform .15s,background .15s}
+.tabs{
+  display:flex;gap:8px;flex-wrap:wrap;margin:15px 0 20px;
+  padding:9px;background:#0c2032;border:1px solid var(--line);border-radius:15px
+}
+button{
+  border:1px solid var(--line);background:var(--panel2);color:var(--text);
+  border-radius:11px;padding:12px 15px;font-weight:750;cursor:pointer;
+  transition:transform .15s,background .15s
+}
 button:active{transform:scale(.97)}
-button.primary,.tab.active{background:var(--accent);color:#092016;border-color:var(--accent)}
+button.primary,.tab.active{background:var(--accent);color:#082039;border-color:var(--accent)}
 button:disabled{opacity:.5;cursor:wait}
 .layout{display:grid;grid-template-columns:1fr;gap:15px}
-.card{background:linear-gradient(145deg,#122d22,#0d241a);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0;box-shadow:0 10px 30px #00000020}
+.card{
+  background:linear-gradient(145deg,#122d47,#0d2238);
+  border:1px solid var(--line);border-radius:18px;padding:18px;
+  min-width:0;box-shadow:0 10px 30px #00000020
+}
 h2{font-size:19px;margin:0 0 14px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .matches{display:grid;gap:10px}
-.match-card{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:14px;padding:14px;background:#091e15;margin:0}
+.match-card{
+  display:block;width:100%;text-align:left;border:1px solid var(--line);
+  border-radius:14px;padding:14px;background:#091b2d;margin:0
+}
+.match-card.upcoming-match{border-left:4px solid var(--blue)}
+.match-card.finished-match{border-left:4px solid var(--green)}
 .match-teams{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
 .match-info{display:block;font-size:12px;color:var(--muted);margin-top:9px}
+.match-rating{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-top:11px;padding-top:9px;border-top:1px solid #29445c;
+  font-size:12px
+}
+.rating-value{font-weight:900;font-size:14px}
+.rating-high{color:#55dda0}
+.rating-medium{color:#ffd477}
+.rating-low{color:#ffaaa0}
+.match-section-title{
+  display:flex;align-items:center;gap:9px;margin:20px 0 10px;
+  font-size:16px;font-weight:850
+}
+.section-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.section-dot.blue{background:#4ca6ff}
+.section-dot.green{background:#39c98a}
+.section-count{
+  font-size:11px;color:var(--muted);font-weight:700;
+  background:#1a344c;padding:4px 8px;border-radius:20px
+}
+.search-wrap{margin:16px 0}
+.search-wrap input{padding:14px 15px}
+.search-hint{font-size:11px;color:var(--muted);margin:6px 2px}
 .formgrid{display:grid;grid-template-columns:1fr;gap:11px}
 label{display:grid;gap:6px;color:var(--muted);font-size:13px}
-input{width:100%;min-width:0;padding:13px;border-radius:11px;border:1px solid var(--line);background:#071a14;color:var(--text);font:inherit}
+input{
+  width:100%;min-width:0;padding:13px;border-radius:11px;
+  border:1px solid var(--line);background:#071a2b;color:var(--text);font:inherit
+}
 input:focus{outline:2px solid var(--accent);border-color:var(--accent)}
 .results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:13px}
-.metric{padding:13px;background:#091e15;border:1px solid var(--line);border-radius:13px;min-width:0}
+.metric{padding:13px;background:#091e32;border:1px solid var(--line);border-radius:13px;min-width:0}
 .metric small{display:block;color:var(--muted);font-size:11px}
 .metric strong{display:block;font-size:19px;margin-top:6px;overflow-wrap:anywhere}
+.confidence-card{grid-column:1/-1;border-color:#3475ad;background:#102c48}
+.confidence-card strong{font-size:27px;color:#75c2ff}
+.confidence-bar{height:9px;background:#263d54;border-radius:20px;overflow:hidden;margin-top:9px}
+.confidence-fill{height:100%;border-radius:20px;background:linear-gradient(90deg,#2878d0,#65c2ff)}
 .notice{font-size:12px;color:var(--muted);border-left:3px solid var(--warn);padding-left:11px}
 .error{color:var(--red)}
-.success{color:var(--accent)}
+.success{color:var(--green)}
 .hidden{display:none!important}
 .crest{width:22px;height:22px;object-fit:contain;vertical-align:middle;flex-shrink:0}
-.ai-box{margin-top:14px;padding:15px;border:1px solid var(--line);border-radius:14px;background:#091e15;overflow-wrap:anywhere}
+.ai-box{margin-top:14px;padding:15px;border:1px solid var(--line);border-radius:14px;background:#091e32;overflow-wrap:anywhere}
 .ai-box h3{font-size:15px;margin:0 0 9px}
 .ai-box p{margin:8px 0}
-.history-card{border:1px solid var(--line);background:#091e15;border-radius:13px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+.history-card{border:1px solid var(--line);background:#091e32;border-radius:13px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
 .history-card button{margin:7px 5px 0 0}
 .history-card .market-result{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
-.market-won{color:var(--accent);font-weight:800}
+.market-won{color:var(--green);font-weight:800}
 .market-lost{color:var(--red);font-weight:800}
 #shareAppBtn{margin-top:8px}
 .section-intro{color:var(--muted);font-size:13px;margin-top:-5px}
 .offline-label{color:var(--warn);font-weight:800}
-.research-section{border:1px solid var(--line);background:#091e15;border-radius:13px;padding:13px;margin:10px 0;overflow-wrap:anywhere}
+.research-section{border:1px solid var(--line);background:#091e32;border-radius:13px;padding:13px;margin:10px 0;overflow-wrap:anywhere}
 .research-section h3{font-size:15px;margin:0 0 8px;color:var(--accent)}
 .research-section p{font-size:13px;margin:6px 0}
-.research-section pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#c1d6c9;background:#06150f;padding:10px;border-radius:8px;max-height:260px;overflow:auto}
+.research-section pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#c1d6e9;background:#061321;padding:10px;border-radius:8px;max-height:260px;overflow:auto}
 .research-status{font-size:13px;color:var(--muted)}
 footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-size:12px;text-align:center}
-@media(min-width:760px){.layout{grid-template-columns:1.05fr .95fr}.formgrid{grid-template-columns:1fr 1fr}.card{padding:21px}}
+@media(min-width:760px){
+  .layout{grid-template-columns:1.05fr .95fr}
+  .formgrid{grid-template-columns:1fr 1fr}
+  .card{padding:21px}
+}
 </style>
 </head>
 
@@ -95,7 +177,8 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
   <div class="hero">
     <span class="hero-label">WELCOME TO BROWNDY PREDICTS</span>
     <h1>SEE THE GAME <span>DIFFERENTLY.</span></h1>
-    <p class="hero-description">Football intelligence meets match analysis. Explore upcoming fixtures, statistical predictions, AI-powered insights and match markets — all in one place.</p>
+    <p class="hero-description">Football intelligence meets match analysis. Explore upcoming fixtures, statistics, predictions, AI-powered insights and match markets — all in one place.</p>
+    <p class="responsible-note">⚠️ Please gamble responsibly. Do not bet more than you can afford to lose.</p>
     <div class="hero-buttons">
       <button id="shareAppBtn" class="primary" type="button">📲 Share Browndy Predicts</button>
     </div>
@@ -115,14 +198,33 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 <div class="card">
   <div class="row">
     <div>
-      <h2>Upcoming fixtures</h2>
-      <p class="section-intro">Explore matches and select one for analysis.</p>
+      <h2>Football matches</h2>
+      <p class="section-intro">Search for a team or select a match for analysis.</p>
     </div>
     <button id="reload" class="primary" type="button">Load matches</button>
   </div>
+
+  <div class="search-wrap">
+    <input id="matchSearch" type="search" placeholder="🔎 Search a team or match..." autocomplete="off" aria-label="Search matches">
+    <p class="search-hint">Search using the home team or away team name.</p>
+  </div>
+
   <p id="feedStatus" class="muted">Waiting for account approval...</p>
-  <div id="matchesList" class="matches"></div>
-  <h2 style="margin-top:25px">Recent completed results</h2>
+
+  <div class="match-section-title">
+    <span class="section-dot blue"></span>
+    Upcoming Matches
+    <span class="section-count" id="upcomingCount">0</span>
+  </div>
+  <div id="matchesList" class="matches">
+    <p class="muted">Waiting for account approval...</p>
+  </div>
+
+  <div class="match-section-title">
+    <span class="section-dot green"></span>
+    Finished Matches
+    <span class="section-count" id="finishedCount">0</span>
+  </div>
   <div id="recentList" class="matches">
     <p class="muted">Waiting for account approval...</p>
   </div>
@@ -162,12 +264,14 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
   <h2>How our predictions work</h2>
   <p>Browndy Predicts combines statistical football analysis with optional AI match insights and on-demand match research.</p>
   <p>The statistical model estimates scoring rates from recent completed matches and uses a Poisson model to estimate correct scores and match markets.</p>
+  <p>The prediction rating shows the probability of the model's most likely match outcome. It is not a guarantee that the prediction will win.</p>
+  <p>When there is not enough recent match data, the app will clearly show a low-data warning.</p>
   <p>Deep Research can request fixture information, statistics, events, lineups and injury information from API-Football when available.</p>
   <p>Gemini and Groq are configured as separate AI providers.</p>
   <p class="notice">AI analysis is OFF until you choose to run it. External AI requests may consume paid credits or incur charges. Check your provider accounts before using them.</p>
   <p class="notice">Deep Research uses API-Football requests. It is run only when you press its button and may consume your daily request allowance.</p>
   <p class="notice">If research data is unavailable for a match, the app will report that rather than inventing information.</p>
-  <p class="notice">Predictions and research are estimates and information, not guarantees of match outcomes.</p>
+  <p class="notice">Predictions and research are estimates and information, not guarantees of match outcomes. Never gamble with money you cannot afford to lose.</p>
 </div>
 </section>
 
@@ -197,7 +301,7 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 </section>
 </main>
 
-<footer>© <span id="year"></span> Browndy Predicts. Predictions are estimates, not guarantees.</footer>
+<footer>© <span id="year"></span> Browndy Predicts. Predictions are estimates, not guarantees. Gamble responsibly.</footer>
 
 <script src="/account.js"></script>
 
@@ -348,16 +452,6 @@ function loadFixturesCache(){
   }
 }
 
-function renderFixtureLists(){
-  $("matchesList").innerHTML=matches.length
-    ? matches.map((match,index)=>matchCard(match,index)).join("")
-    : "<p class='muted'>No saved upcoming fixtures. Connect to the internet and load matches to save them.</p>";
-
-  $("recentList").innerHTML=recentMatches.length
-    ? recentMatches.map((match,index)=>matchCard(match,index,true)).join("")
-    : "<p class='muted'>No saved recent results.</p>";
-}
-
 function dateText(value){
   if(!value) return "Date unavailable";
   const date=new Date(value);
@@ -384,6 +478,39 @@ function crest(team,imageUrl){
     : "";
 }
 
+function isCompletedMatch(match){
+  const status=String(match?.status || "").toUpperCase();
+  return ["FINISHED","AWARDED"].includes(status) && matchScore(match)!==null;
+}
+
+function confidenceForPrediction(prediction){
+  const probabilities=prediction.probabilities;
+  const entries=[
+    {name:"Home win",value:probabilities.home},
+    {name:"Draw",value:probabilities.draw},
+    {name:"Away win",value:probabilities.away}
+  ];
+  const best=entries.reduce((a,b)=>b.value>a.value?b:a);
+  const games=prediction.model.homeGamesUsed+prediction.model.awayGamesUsed;
+
+  let rating="Low";
+  if(games>=8 && best.value>=0.60) rating="High";
+  else if(games>=4 && best.value>=0.48) rating="Medium";
+
+  return {
+    value:best.value,
+    percent:Math.round(best.value*100),
+    outcome:best.name,
+    rating,
+    games
+  };
+}
+
+function ratingClass(rating){
+  return rating==="High" ? "rating-high" :
+    rating==="Medium" ? "rating-medium" : "rating-low";
+}
+
 function matchCard(match,index,isRecent=false){
   const home=teamName(match.homeTeam);
   const away=teamName(match.awayTeam);
@@ -391,8 +518,21 @@ function matchCard(match,index,isRecent=false){
   const result=score ? `${score.home} - ${score.away}` : "Score unavailable";
   const status=isRecent ? `Finished · ${result}` : dateText(match.utcDate || match.date);
 
+  let ratingHTML="";
+  if(!isRecent){
+    const prediction=makePrediction(home,away);
+    const confidence=confidenceForPrediction(prediction);
+    ratingHTML=`
+      <span class="match-rating">
+        <span>Model rating · ${safe(confidence.outcome)}</span>
+        <strong class="rating-value ${ratingClass(confidence.rating)}">
+          ${confidence.percent}% · ${confidence.rating}
+        </strong>
+      </span>`;
+  }
+
   return `
-    <button type="button" class="match-card" data-match="${index}" data-recent="${isRecent}">
+    <button type="button" class="match-card ${isRecent?"finished-match":"upcoming-match"}" data-match="${index}" data-recent="${isRecent}">
       <span class="match-teams">
         ${crest(match.homeTeam,match.homeCrest)}
         <strong>${safe(home)}</strong>
@@ -401,52 +541,43 @@ function matchCard(match,index,isRecent=false){
         ${crest(match.awayTeam,match.awayCrest)}
       </span>
       <span class="match-info">${safe(competitionName(match))} · ${safe(status)}</span>
+      ${ratingHTML}
     </button>`;
 }
 
-function isCompletedMatch(match){
-  const status=String(match?.status || "").toUpperCase();
-  return ["FINISHED","AWARDED"].includes(status) && matchScore(match)!==null;
-}
-
-function syncOfficialResults(){
-  const history=getHistory();
-  if(!history.length || !recentMatches.length) return false;
-
-  const officialById=new Map();
-  recentMatches.forEach(match=>{
-    if(!isCompletedMatch(match) || match.id==null) return;
-    officialById.set(String(match.id),match);
+function renderFixtureLists(){
+  const search=normalizeTeamName($("matchSearch").value);
+  const filteredUpcoming=matches.filter(match=>{
+    const home=normalizeTeamName(teamName(match.homeTeam));
+    const away=normalizeTeamName(teamName(match.awayTeam));
+    return !search || home.includes(search) || away.includes(search);
   });
 
-  let changed=false;
-  history.forEach(item=>{
-    if(!item.matchId) return;
-    const official=officialById.get(String(item.matchId));
-    if(!official) return;
-    const score=matchScore(official);
-    if(!score) return;
-
-    if(!sameTeamName(item.home,teamName(official.homeTeam)) ||
-       !sameTeamName(item.away,teamName(official.awayTeam))) return;
-
-    const previous=item.actual;
-    const needsUpdate=!previous ||
-      Number(previous.home)!==score.home ||
-      Number(previous.away)!==score.away ||
-      item.resultSource!=="official";
-
-    if(!needsUpdate) return;
-    item.actual={home:score.home,away:score.away};
-    item.resultSource="official";
-    item.resultUpdatedAt=new Date().toISOString();
-    item.officialStatus=official.status;
-    changed=true;
+  const filteredFinished=recentMatches.filter(match=>{
+    const home=normalizeTeamName(teamName(match.homeTeam));
+    const away=normalizeTeamName(teamName(match.awayTeam));
+    return !search || home.includes(search) || away.includes(search);
   });
 
-  if(changed) saveHistory(history);
-  return changed;
+  $("upcomingCount").textContent=filteredUpcoming.length;
+  $("finishedCount").textContent=filteredFinished.length;
+
+  $("matchesList").innerHTML=filteredUpcoming.length
+    ? filteredUpcoming.map(match=>{
+        const index=matches.indexOf(match);
+        return matchCard(match,index);
+      }).join("")
+    : `<p class="muted">${search?"No upcoming matches found for that search.":"No upcoming fixtures available."}</p>`;
+
+  $("recentList").innerHTML=filteredFinished.length
+    ? filteredFinished.map(match=>{
+        const index=recentMatches.indexOf(match);
+        return matchCard(match,index,true);
+      }).join("")
+    : `<p class="muted">${search?"No finished matches found for that search.":"No finished matches available."}</p>`;
 }
+
+$("matchSearch").addEventListener("input",renderFixtureLists);
 
 async function loadMatches(){
   if(!premiumAccessGranted) return;
@@ -460,15 +591,30 @@ async function loadMatches(){
     if(!response.ok) throw new Error(data.error || `Unable to load fixtures (${response.status}).`);
     if(data.success===false && data.error) throw new Error(data.error);
 
-    matches=Array.isArray(data.matches) ? data.matches :
+    const incomingMatches=Array.isArray(data.matches) ? data.matches :
       Array.isArray(data.upcoming) ? data.upcoming : [];
 
-    recentMatches=Array.isArray(data.recentMatches) ? data.recentMatches :
+    const incomingRecent=Array.isArray(data.recentMatches) ? data.recentMatches :
       Array.isArray(data.recent) ? data.recent : [];
+
+    matches=incomingMatches.filter(match=>!isCompletedMatch(match));
+    recentMatches=[
+      ...incomingRecent,
+      ...incomingMatches.filter(isCompletedMatch)
+    ];
+
+    const seen=new Set();
+    recentMatches=recentMatches.filter(match=>{
+      const key=match.id!=null ? String(match.id) :
+        `${teamName(match.homeTeam)}-${teamName(match.awayTeam)}-${match.utcDate || match.date}`;
+      if(seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 
     renderFixtureLists();
     saveFixturesCache();
-    $("feedStatus").textContent=`${matches.length} upcoming fixtures loaded.`;
+    $("feedStatus").textContent=`${matches.length} upcoming fixtures and ${recentMatches.length} finished results loaded.`;
 
     if(data.upcomingError) $("feedStatus").textContent+=` Some fixture requests failed: ${data.upcomingError}`;
 
@@ -613,18 +759,33 @@ function buildModel(home,away){
 function makePrediction(home,away){
   const model=buildModel(home,away);
   let bestScore={home:0,away:0,probability:0};
-  let homeWin=0,draw=0,awayWin=0,over25=0,btts=0;
+  let homeWin=0,draw=0,awayWin=0,over25=0,btts=0,totalProbability=0;
 
   for(let h=0;h<=8;h++){
     for(let a=0;a<=8;a++){
       const probability=poisson(model.homeGoals,h)*poisson(model.awayGoals,a);
-      if(probability>bestScore.probability) bestScore={home:h,away:a,probability};
+      totalProbability+=probability;
+
+      if(probability>bestScore.probability){
+        bestScore={home:h,away:a,probability};
+      }
+
       if(h>a) homeWin+=probability;
       else if(h===a) draw+=probability;
       else awayWin+=probability;
+
       if(h+a>2.5) over25+=probability;
       if(h>0 && a>0) btts+=probability;
     }
+  }
+
+  /* Normalize probabilities to account for the score range used. */
+  if(totalProbability>0){
+    homeWin/=totalProbability;
+    draw/=totalProbability;
+    awayWin/=totalProbability;
+    over25/=totalProbability;
+    btts/=totalProbability;
   }
 
   const outcome=homeWin>=draw && homeWin>=awayWin ? "Home win" :
@@ -647,7 +808,19 @@ function pct(value){
 }
 
 function showPrediction(prediction){
+  const confidence=confidenceForPrediction(prediction);
+  const enoughData=confidence.games>=4;
+
   $("prediction").innerHTML=`
+    <div class="metric confidence-card">
+      <small>Prediction confidence · ${safe(confidence.outcome)}</small>
+      <strong>${confidence.percent}%</strong>
+      <div class="confidence-bar">
+        <div class="confidence-fill" style="width:${confidence.percent}%"></div>
+      </div>
+      <p class="${ratingClass(confidence.rating)}"><strong>${confidence.rating} rating</strong></p>
+      <small>This is the model's estimated probability for its most likely match outcome. It is not a guarantee.</small>
+    </div>
     <div class="metric"><small>Correct score</small><strong>${safe(prediction.score)}</strong></div>
     <div class="metric"><small>Match outcome</small><strong>${safe(prediction.outcome)}</strong></div>
     <div class="metric"><small>Double chance</small><strong>${safe(prediction.doubleChance)}</strong></div>
@@ -658,7 +831,7 @@ function showPrediction(prediction){
     <div class="metric"><small>Away win probability</small><strong>${pct(prediction.probabilities.away)}</strong></div>
     <div class="metric"><small>Over 2.5 probability</small><strong>${pct(prediction.probabilities.over25)}</strong></div>
     <div class="metric"><small>BTTS Yes probability</small><strong>${pct(prediction.probabilities.btts)}</strong></div>
-    <p class="notice">Recent matches used: Home ${prediction.model.homeGamesUsed}, Away ${prediction.model.awayGamesUsed}. These are statistical estimates, not guaranteed results.</p>
+    <p class="notice">Recent matches used: Home ${prediction.model.homeGamesUsed}, Away ${prediction.model.awayGamesUsed}. ${enoughData?"The rating uses the available recent results.":"There is limited recent data. Treat this rating as a rough baseline estimate."} Predictions are estimates, not guarantees.</p>
   `;
   $("prediction").classList.remove("hidden");
 }
@@ -742,7 +915,7 @@ async function callAI(provider,home,away,competition){
 }
 
 /* =========================
-   DEEP RESEARCH IMPROVEMENTS
+   DEEP RESEARCH
    ========================= */
 
 function researchDateValue(){
@@ -1043,11 +1216,6 @@ function getRetrySeconds(response,data){
   return 0;
 }
 
-/*
-  Every actual Deep Research request passes through this function.
-  It enforces the 15-second gap, including the initial fixture lookup.
-  The timestamp is updated for every request attempt.
-*/
 async function researchRequest(url){
   const elapsed=Date.now()-lastResearchRequestAt;
 
@@ -1138,10 +1306,10 @@ function normalizeFixtureId(value){
   return value ?? "";
 }
 
+/* Handles both array and boolean unavailable responses from the research API. */
 function researchItemsFromResponse(result,section){
-  const items=Array.isArray(result?.research?.[section])
-    ? result.research[section]
-    : [];
+  const raw=result?.research?.[section];
+  const items=Array.isArray(raw) ? raw : raw ? [raw] : [];
 
   const unavailableList=Array.isArray(result?.unavailable)
     ? result.unavailable
@@ -1159,8 +1327,10 @@ function researchItemsFromResponse(result,section){
       ? "The API reported this section as unavailable."
       : unavailable.reason || unavailable.message || unavailable.error ||
         "The API reported this section as unavailable.";
+  }else if(result?.unavailable===true && !items.length){
+    unavailableReason=result.message || "The research provider reported that this section is unavailable.";
   }else if(!items.length){
-    unavailableReason="No records were returned for this section.";
+    unavailableReason=result?.message || "No records were returned for this section.";
   }
 
   return {items,unavailableReason};
