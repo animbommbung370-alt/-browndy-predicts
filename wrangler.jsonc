@@ -1,9 +1,24 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "browndy-predicts",
-  "pages_build_output_dir": ".",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": [
     "nodejs_compat"
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "FOOTBALL_RATE_LIMITER",
+        "class_name": "FootballRateLimiter"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "FootballRateLimiter"
+      ]
+    }
   ]
 }
