@@ -1098,16 +1098,90 @@ async function researchRequest(url){
     throw new Error(
       typeof data.error==="string"
         ? data.error
-        : `Research request failed (${response.status}).`
+       
+async function researchRequest(url){
+  const elapsed=Date.now()-lastResearchRequestAt;
+
+  if(lastResearchRequestAt && elapsed<RESEARCH_REQUEST_GAP){
+    const remaining=RESEARCH_REQUEST_GAP-elapsed;
+    $("researchStatus").textContent=
+      `Waiting ${Math.ceil(remaining/1000)} seconds before the next API request...`;
+    await wait(remaining);
+  }
+
+  lastResearchRequestAt=Date.now();
+
+  let response;
+
+  try{
+    response=await fetch(url,{
+      method:"GET",
+      headers:{...authHeaders()},
+      cache:"no-store"
+    });
+  }catch(error){
+    throw new Error(
+      `Network error: ${error.message || "Could not contact the research server."}`
+    );
+  }
+
+  const raw=await response.text();
+  let data={};
+
+  try{
+    data=raw ? JSON.parse(raw) : {};
+  }catch{
+    data={};
+  }
+
+  if(response.status===429 || data.rateLimit===true){
+    const retryAfter=getRetrySeconds(response,data);
+    const message=retryAfter
+      ? `Rate limit reached. Wait about ${retryAfter} seconds.`
+      : "Rate limit reached. Try again later.";
+
+    const error=new Error(message);
+    error.rateLimit=true;
+    error.retryAfter=retryAfter;
+    throw error;
+  }
+
+  if(!response.ok){
+    let message="The research server did not provide an error explanation.";
+
+    if(data.login_required || response.status===401){
+      message="Please log in again to use Deep Research.";
+    }else if(data.subscription_required || response.status===403){
+      message="An active Premium subscription is required.";
+    }else{
+      const serverMessage=
+        data.error || data.message || data.details;
+
+      if(typeof serverMessage==="string" && serverMessage.trim()){
+        message=serverMessage.trim().slice(0,600);
+      }else if(raw && !raw.trim().startsWith("<")){
+        message=raw.trim().slice(0,600);
+      }
+    }
+
+    const ray=response.headers.get("cf-ray");
+    throw new Error(
+      `Research server error ${response.status}: ${message}` +
+      (ray ? ` | Reference: ${ray}` : "")
     );
   }
 
   if(data.success===false){
-    throw new Error(typeof data.error==="string" ? data.error : "Research request failed.");
+    throw new Error(
+      typeof data.error==="string"
+        ? data.error
+        : "The research request was unsuccessful."
+    );
   }
 
   return data;
 }
+
 
 function normalizeFixtureId(value){
   if(value && typeof value==="object"){
