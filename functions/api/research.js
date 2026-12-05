@@ -805,29 +805,105 @@ function sameTeamName(a, b) {
   );
 }
 
+/*
+ * NEW: Read the saved API-Football fixture from D1.
+ * The fixture is saved by research-match.js.
+ */
+
+async function getSavedFixtureFromD1(env, fixtureId) {
+  if (!env.DB) return null;
+
+  try {
+    const row = await env.DB.prepare(`
+      SELECT fixture_json
+      FROM research_fixture_store
+      WHERE fixture_id = ?
+      LIMIT 1
+    `).bind(String(fixtureId)).first();
+
+    if (!row?.fixture_json) return null;
+
+    const saved = JSON.parse(row.fixture_json);
+
+    // Accept the normalized fixture directly or a wrapped response.
+    if (saved?.teams?.home?.name && saved?.teams?.away?.name) {
+      return saved;
+    }
+
+    if (saved?.research?.fixture?.[0]) {
+      return saved.research.fixture[0];
+    }
+
+    if (saved?.fixture?.[0]?.teams?.home?.name) {
+      return saved.fixture[0];
+    }
+
+    console.warn("Saved D1 fixture has an unexpected structure.");
+    return null;
+
+  } catch (error) {
+    console.error(
+      "Could not read saved fixture from D1:",
+      getErrorMessage(error)
+    );
+    return null;
+  }
+}
+
+/*
+ * OLD CACHE BACKUP:
+ * Used if the D1 fixture is not available.
+ */
+
+async function getSavedFixtureFromCache(cache, origin, fixtureId) {
+  try {
+    const fixtureUrl = new URL("/api/research", origin);
+    fixtureUrl.searchParams.set("fixture", fixtureId);
+    fixtureUrl.searchParams.set("section", "fixture");
+
+    const saved = await cache.match(
+      new Request(fixtureUrl.toString())
+    );
+
+    if (!saved) return null;
+
+    const savedData = await saved.json();
+    return savedData.research?.fixture?.[0] || null;
+
+  } catch (error) {
+    console.error(
+      "Could not read saved fixture from cache:",
+      getErrorMessage(error)
+    );
+    return null;
+  }
+}
+
 async function findSportFixtureForBackup(env, cache, origin, fixtureId) {
-  const fixtureUrl = new URL("/api/research", origin);
-  fixtureUrl.searchParams.set("fixture", fixtureId);
-  fixtureUrl.searchParams.set("section", "fixture");
+  // D1 is the primary source. Cache is only the backup.
+  const fixture =
+    await getSavedFixtureFromD1(env, fixtureId) ||
+    await getSavedFixtureFromCache(cache, origin, fixtureId);
 
-  const saved = await cache.match(new Request(fixtureUrl.toString()));
-
-  if (!saved) {
+  if (!fixture) {
     throw new Error(
-      "Cannot find the saved fixture details needed to match this game on SportAPI."
+      "Saved fixture details were not found in D1 or cache. Open the match again to save its fixture details, then retry."
     );
   }
 
-  const savedData = await saved.json();
-  const fixture = savedData.research?.fixture?.[0];
+  const home = fixture.teams?.home?.name;
+  const away = fixture.teams?.away?.name;
+  const competition = fixture.league?.name || "";
+  const rawDate = fixture.fixture?.date;
 
-  const home = fixture?.teams?.home?.name;
-  const away = fixture?.teams?.away?.name;
-  const competition = fixture?.league?.name || "";
-  const date = fixture?.fixture?.date?.slice(0, 10);
+  const date = rawDate
+    ? String(rawDate).slice(0, 10)
+    : "";
 
   if (!home || !away || !date) {
-    throw new Error("Saved fixture is missing team names or match date.");
+    throw new Error(
+      "Saved fixture is missing team names or match date."
+    );
   }
 
   const result = await sportApiRequest(
