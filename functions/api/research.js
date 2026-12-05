@@ -861,12 +861,15 @@ export async function onRequest(context) {
   }
 
   try {
-    // Premium verification.
-    // This matches the requirePremium pattern used by your other backend.
-    const premiumResponse = await requirePremium(request, env);
+    // Premium verification: matches premium.js.
+    const access = await requirePremium(request, env);
 
-    if (premiumResponse) {
-      return premiumResponse;
+    if (!access.allowed) {
+      return json({
+        success: false,
+        error: access.error || "Premium access required.",
+        reference
+      }, access.status || 403);
     }
 
     if (!env.DB) {
@@ -981,6 +984,10 @@ export async function onRequest(context) {
         history: data.history || data
       };
 
+      if (data.upcomingMatch) {
+        research.upcomingMatch = data.upcomingMatch;
+      }
+
       if (data.unavailable) {
         research.history = data;
       }
@@ -994,7 +1001,9 @@ export async function onRequest(context) {
       success: true,
       fixture: fixtureId,
       section,
-      provider: currentProvider.toLowerCase().replace("-", ""),
+      provider: currentProvider === "API-Football"
+        ? "api-football"
+        : "sportapi",
       research,
       updatedAt: new Date().toISOString(),
       cachedFor: CACHE_TIMES[section],
