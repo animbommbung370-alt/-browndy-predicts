@@ -1,3 +1,4 @@
+
 import { requirePremium } from "./premium.js";
 
 const json = (data, status = 200) =>
@@ -49,11 +50,11 @@ export async function onRequest({ request, env }) {
 
   // Rate limiter connection
   try {
-    if (!env.RATE_LIMITER_SERVICE) {
+    if (!env.RATE_LIMITER_SER) {
       throw new Error("Rate limiter service binding is missing.");
     }
 
-    const rateResponse = await env.RATE_LIMITER_SERVICE.fetch(
+    const rateResponse = await env.RATE_LIMITER_SER.fetch(
       new Request("https://rate-limiter/check", {
         method: "GET",
         headers: {
