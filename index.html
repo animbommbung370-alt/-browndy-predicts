@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -128,11 +127,11 @@ h2{font-size:19px;margin:0 0 14px}
 .search-hint{font-size:11px;color:var(--muted);margin:6px 2px}
 .formgrid{display:grid;grid-template-columns:1fr;gap:11px}
 label{display:grid;gap:6px;color:var(--muted);font-size:13px}
-input{
+input,select{
   width:100%;min-width:0;padding:13px;border-radius:11px;
   border:1px solid var(--line);background:#071a2b;color:var(--text);font:inherit
 }
-input:focus{outline:2px solid var(--accent);border-color:var(--accent)}
+input:focus,select:focus{outline:2px solid var(--accent);border-color:var(--accent)}
 .results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:13px}
 .metric{padding:13px;background:#091e32;border:1px solid var(--line);border-radius:13px;min-width:0}
 .metric small{display:block;color:var(--muted);font-size:11px}
@@ -162,6 +161,23 @@ input:focus{outline:2px solid var(--accent);border-color:var(--accent)}
 .research-section p{font-size:13px;margin:6px 0}
 .research-section pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#c1d6e9;background:#061321;padding:10px;border-radius:8px;max-height:260px;overflow:auto}
 .research-status{font-size:13px;color:var(--muted)}
+.bet-slip-actions{
+  display:flex;gap:9px;flex-wrap:wrap;margin-top:15px
+}
+.bet-slip-item{
+  background:#091e32;border:1px solid var(--line);
+  border-radius:13px;padding:13px;margin:10px 0;overflow-wrap:anywhere
+}
+.bet-slip-item p{margin:5px 0;font-size:13px}
+.bet-slip-item button{margin-top:8px;padding:9px 12px}
+.slip-add-area{
+  grid-column:1/-1;padding:13px;background:#102c48;
+  border:1px solid #3475ad;border-radius:13px;margin-top:8px
+}
+.slip-add-area button{
+  margin:6px 5px 0 0;padding:9px 11px;font-size:12px
+}
+.slip-add-area p{font-size:12px}
 footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-size:12px;text-align:center}
 @media(min-width:760px){
   .layout{grid-template-columns:1.05fr .95fr}
@@ -189,6 +205,7 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 <div class="tabs">
   <button class="tab active" data-tab="matches" type="button">⚽ Matches</button>
   <button class="tab" data-tab="analysis" type="button">📊 Analysis</button>
+  <button class="tab" data-tab="betslip" type="button">🧾 Bet Slip (0)</button>
   <button class="tab" data-tab="history" type="button">📁 My history</button>
   <button class="tab" data-tab="premium" type="button">👑 Premium</button>
 </div>
@@ -275,6 +292,36 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 </div>
 </section>
 
+<section id="betslip" class="tabpage hidden">
+<div class="card">
+  <h2>🧾 My Bet Slip</h2>
+  <p class="section-intro">Combine selections from different matches in one place.</p>
+
+  <label>
+    Choose bookmaker
+    <select id="betBookmaker">
+      <option value="1xbet">1xBet Cameroon</option>
+      <option value="betpawa">betPawa Cameroon</option>
+    </select>
+  </label>
+
+  <p id="betSlipCount" class="muted">0 selections added.</p>
+  <div id="betSlipList">
+    <p class="muted">Your Bet Slip is empty. Add a selection from your match analysis.</p>
+  </div>
+
+  <div class="bet-slip-actions">
+    <button id="copyBetSlip" class="primary" type="button">Copy selections</button>
+    <button id="openBookmaker" type="button">Open bookmaker</button>
+    <button id="clearBetSlip" type="button">Clear slip</button>
+  </div>
+
+  <p class="notice">This is a Browndy selection list, not a bookmaker booking code. Copy your selections and enter them manually on your chosen bookmaker. The bookmaker must generate its own booking code.</p>
+  <p class="notice">Check every match, market and selection on the bookmaker before placing a bet. Odds and availability may change.</p>
+  <p class="notice">For adults aged 21 and above only. Gamble responsibly.</p>
+</div>
+</section>
+
 <section id="history" class="tabpage hidden">
 <div class="card">
   <div class="row">
@@ -318,6 +365,7 @@ const RESEARCH_API = "/api/research";
 const STORAGE = "browndy_predictions_v2";
 const FIXTURES_CACHE = "browndy_fixtures_cache_v1";
 const TOKEN_KEY = "browndy_customer_token";
+const BETSLIP_STORAGE = "browndy_betslip_v1";
 
 const RESEARCH_CACHE_KEY = "browndy_research_cache_v1";
 const RESEARCH_CACHE_TTL = {
@@ -424,6 +472,248 @@ function getHistory(){
 function saveHistory(history){
   localStorage.setItem(STORAGE,JSON.stringify(history));
 }
+
+/* =========================
+   BET SLIP
+   ========================= */
+
+function getBetSlip(){
+  try{
+    const data=JSON.parse(localStorage.getItem(BETSLIP_STORAGE) || "[]");
+    return Array.isArray(data) ? data.filter(item=>
+      item &&
+      typeof item==="object" &&
+      item.id &&
+      item.home &&
+      item.away &&
+      item.market &&
+      item.selection
+    ) : [];
+  }catch{
+    return [];
+  }
+}
+
+function saveBetSlip(items){
+  localStorage.setItem(BETSLIP_STORAGE,JSON.stringify(items));
+}
+
+function slipAddButtons(prediction){
+  const markets=[
+    ["Correct score",prediction.score],
+    ["Match outcome",prediction.outcome],
+    ["Double chance",prediction.doubleChance],
+    ["Over/Under 2.5",prediction.goals],
+    ["BTTS",prediction.btts]
+  ].filter(item=>item[1] && String(item[1]).trim());
+
+  if(!markets.length) return "";
+
+  /* Store the exact teams and match details on each button.
+     This prevents a later form change from changing the selection's match. */
+  const context={
+    home:prediction.home || $("home").value.trim(),
+    away:prediction.away || $("away").value.trim(),
+    competition:$("competition").value.trim() || "Football",
+    kickoff:$("kickoff").value || ""
+  };
+
+  return `
+    <div class="slip-add-area">
+      <strong>🧾 Add predictions to Bet Slip</strong>
+      <p class="muted">Choose a market to add it to your slip.</p>
+      ${markets.map(item=>`
+        <button type="button"
+          data-slip-add="true"
+          data-slip-market="${safe(item[0])}"
+          data-slip-selection="${safe(item[1])}"
+          data-slip-home="${safe(context.home)}"
+          data-slip-away="${safe(context.away)}"
+          data-slip-competition="${safe(context.competition)}"
+          data-slip-kickoff="${safe(context.kickoff)}">
+          + ${safe(item[0])}: ${safe(item[1])}
+        </button>
+      `).join("")}
+    </div>`;
+}
+
+function addToBetSlip(market,selection,context){
+  if(!premiumAccessGranted){
+    $("analysisStatus").textContent="An active Premium subscription is required.";
+    return;
+  }
+
+  const home=String(context?.home || "").trim();
+  const away=String(context?.away || "").trim();
+
+  if(!home || !away || !market || !selection){
+    $("analysisStatus").textContent="The match or selection is missing. Generate the prediction again.";
+    return;
+  }
+
+  const items=getBetSlip();
+  const key=[
+    normalizeTeamName(home),
+    normalizeTeamName(away),
+    String(market).toLowerCase()
+  ].join("::");
+
+  const existing=items.find(item=>item.key===key);
+
+  if(existing){
+    existing.selection=selection;
+    existing.competition=context.competition || "Football";
+    existing.kickoff=context.kickoff || "";
+    existing.updatedAt=new Date().toISOString();
+  }else{
+    items.push({
+      id:window.crypto?.randomUUID
+        ? window.crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      key,
+      home,
+      away,
+      market,
+      selection,
+      competition:context.competition || "Football",
+      kickoff:context.kickoff || "",
+      addedAt:new Date().toISOString()
+    });
+  }
+
+  saveBetSlip(items);
+  renderBetSlip();
+  $("analysisStatus").textContent=`${market} added to your Bet Slip.`;
+}
+
+function renderBetSlip(){
+  const items=getBetSlip();
+
+  $("betSlipCount").textContent=
+    `${items.length} selection${items.length===1?"":"s"} added.`;
+
+  const tab=document.querySelector('[data-tab="betslip"]');
+  if(tab) tab.textContent=`🧾 Bet Slip (${items.length})`;
+
+  $("betSlipList").innerHTML=items.length
+    ? items.map(item=>`
+        <div class="bet-slip-item">
+          <strong>${safe(item.home)} vs ${safe(item.away)}</strong>
+          <p>Competition: ${safe(item.competition || "Football")}</p>
+          <p>Market: <strong>${safe(item.market)}</strong></p>
+          <p>Selection: <strong>${safe(item.selection)}</strong></p>
+          <p class="muted">Match date: ${safe(item.kickoff ? dateText(item.kickoff) : "Not supplied")}</p>
+          <button type="button" data-slip-remove="${safe(item.id)}">Remove selection</button>
+        </div>
+      `).join("")
+    : `<p class="muted">Your Bet Slip is empty. Add a selection from your match analysis.</p>`;
+}
+
+document.addEventListener("click",event=>{
+  const addButton=event.target.closest("[data-slip-add]");
+
+  if(addButton){
+    addToBetSlip(
+      addButton.dataset.slipMarket,
+      addButton.dataset.slipSelection,
+      {
+        home:addButton.dataset.slipHome,
+        away:addButton.dataset.slipAway,
+        competition:addButton.dataset.slipCompetition,
+        kickoff:addButton.dataset.slipKickoff
+      }
+    );
+    return;
+  }
+
+  const removeButton=event.target.closest("[data-slip-remove]");
+
+  if(removeButton){
+    const updated=getBetSlip().filter(item=>
+      item.id!==removeButton.dataset.slipRemove
+    );
+    saveBetSlip(updated);
+    renderBetSlip();
+  }
+});
+
+$("clearBetSlip").addEventListener("click",()=>{
+  if(!premiumAccessGranted) return;
+
+  if(!getBetSlip().length){
+    alert("Your Bet Slip is already empty.");
+    return;
+  }
+
+  if(!confirm("Remove all selections from your Bet Slip?")) return;
+
+  saveBetSlip([]);
+  renderBetSlip();
+});
+
+$("copyBetSlip").addEventListener("click",async()=>{
+  if(!premiumAccessGranted){
+    alert("An active Premium subscription is required.");
+    return;
+  }
+
+  const items=getBetSlip();
+
+  if(!items.length){
+    alert("Your Bet Slip is empty.");
+    return;
+  }
+
+  const bookmaker=$("betBookmaker").value==="betpawa"
+    ? "betPawa Cameroon"
+    : "1xBet Cameroon";
+
+  const text=[
+    "BROWNDY PREDICTS - BET SLIP",
+    `Selected bookmaker: ${bookmaker}`,
+    `Selections: ${items.length}`,
+    "",
+    ...items.map((item,index)=>
+      `${index+1}. ${item.home} vs ${item.away}\n`+
+      `Competition: ${item.competition || "Football"}\n`+
+      `Market: ${item.market}\n`+
+      `Selection: ${item.selection}\n`+
+      `Match date: ${item.kickoff ? dateText(item.kickoff) : "Not supplied"}`
+    ),
+    "",
+    "Prepared by Browndy Predicts.",
+    "These are selections, not a bookmaker booking code.",
+    "Please verify every selection and the available odds with the bookmaker."
+  ].join("\n");
+
+  try{
+    if(navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(text);
+      alert("Your Bet Slip selections have been copied.");
+    }else{
+      window.prompt("Copy your Bet Slip selections:",text);
+    }
+  }catch(error){
+    window.prompt("Copy your Bet Slip selections:",text);
+  }
+});
+
+$("openBookmaker").addEventListener("click",()=>{
+  if(!premiumAccessGranted){
+    alert("An active Premium subscription is required.");
+    return;
+  }
+
+  const url=$("betBookmaker").value==="betpawa"
+    ? "https://www.betpawa.cm/"
+    : "https://1xbet.cm/";
+
+  window.open(url,"_blank","noopener,noreferrer");
+});
+
+/* =========================
+   END BET SLIP
+   ========================= */
 
 function saveFixturesCache(){
   try{
@@ -779,7 +1069,6 @@ function makePrediction(home,away){
     }
   }
 
-  /* Normalize probabilities to account for the score range used. */
   if(totalProbability>0){
     homeWin/=totalProbability;
     draw/=totalProbability;
@@ -832,6 +1121,7 @@ function showPrediction(prediction){
     <div class="metric"><small>Over 2.5 probability</small><strong>${pct(prediction.probabilities.over25)}</strong></div>
     <div class="metric"><small>BTTS Yes probability</small><strong>${pct(prediction.probabilities.btts)}</strong></div>
     <p class="notice">Recent matches used: Home ${prediction.model.homeGamesUsed}, Away ${prediction.model.awayGamesUsed}. ${enoughData?"The rating uses the available recent results.":"There is limited recent data. Treat this rating as a rough baseline estimate."} Predictions are estimates, not guarantees.</p>
+    ${slipAddButtons(prediction)}
   `;
   $("prediction").classList.remove("hidden");
 }
@@ -1306,7 +1596,6 @@ function normalizeFixtureId(value){
   return value ?? "";
 }
 
-/* Handles both array and boolean unavailable responses from the research API. */
 function researchItemsFromResponse(result,section){
   const raw=result?.research?.[section];
   const items=Array.isArray(raw) ? raw : raw ? [raw] : [];
@@ -1345,7 +1634,7 @@ async function runDeepResearch(){
   }
 
   if(!getAuthToken()){
-    $("analysisStatus").textContent="Please log in again before using Deep Research.";
+    $("analysisStatus").textContent="Please log in again to use Deep Research.";
     return;
   }
 
@@ -1726,7 +2015,16 @@ $("runAI").addEventListener("click",async()=>{
       <p>Outcome: ${safe(consensus.outcome || "No consensus")}</p>
       <p>Double chance: ${safe(consensus.doubleChance || "No consensus")}</p>
       <p>Goals: ${safe(consensus.goals || "No consensus")}</p>
-      <p>BTTS: ${safe(consensus.btts || "No consensus")}</p>`;
+      <p>BTTS: ${safe(consensus.btts || "No consensus")}</p>
+      ${slipAddButtons({
+        home,
+        away,
+        score:consensus.score,
+        outcome:consensus.outcome,
+        doubleChance:consensus.doubleChance,
+        goals:consensus.goals,
+        btts:consensus.btts
+      })}`;
 
     $("analysisStatus").textContent=`${currentAIResults.length} AI provider(s) responded. Saving AI prediction...`;
 
@@ -1894,6 +2192,8 @@ document.querySelectorAll("[data-tab]").forEach(button=>{
     document.querySelectorAll(".tabpage").forEach(page=>{
       page.classList.toggle("hidden",page.id!==selected);
     });
+
+    if(selected==="betslip") renderBetSlip();
   });
 });
 
@@ -1903,6 +2203,7 @@ function startPremiumApp(){
   $("feedStatus").textContent="Your subscription is active. Loading fixtures...";
   $("analysisStatus").textContent="Your Premium account is active.";
   renderHistory();
+  renderBetSlip();
   loadMatches();
 }
 
@@ -1929,6 +2230,9 @@ $("openAccountFromPremium").addEventListener("click",()=>{
   const accountButton=document.getElementById("bpAccountButton");
   if(accountButton) accountButton.click();
 });
+
+/* Show the saved Bet Slip count, even before Premium is opened. */
+renderBetSlip();
 </script>
 
 <script>
