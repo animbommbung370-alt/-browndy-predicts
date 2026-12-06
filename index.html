@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -175,6 +174,23 @@ input:focus,select:focus{outline:2px solid var(--accent);border-color:var(--acce
 }
 .slip-add-area button{margin:6px 5px 0 0;padding:9px 11px;font-size:12px}
 .slip-add-area p{font-size:12px}
+.final-verdict-card{
+  margin-top:15px;padding:15px;background:#102c48;
+  border:1px solid #3475ad;border-radius:14px;overflow-wrap:anywhere
+}
+.final-verdict-card h3{margin:0 0 10px;color:#9ed2ff;font-size:17px}
+.verdict-market{
+  display:flex;justify-content:space-between;align-items:flex-start;
+  gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px
+}
+.verdict-market strong{text-align:right}
+.verdict-status{
+  padding:10px;border:1px solid var(--line);border-radius:10px;
+  background:#091e32;margin:8px 0;font-size:12px
+}
+.verdict-status.ok{border-left:3px solid var(--green)}
+.verdict-status.bad{border-left:3px solid var(--red)}
+.verdict-status.wait{border-left:3px solid var(--warn)}
 footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-size:12px;text-align:center}
 @media(min-width:760px){
   .layout{grid-template-columns:1.05fr .95fr}
@@ -257,6 +273,9 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
   <p><button id="analyse" class="primary" type="button">Generate statistical prediction</button></p>
   <p><button id="runAI" type="button">🤖 Run Gemini + Groq comparison</button></p>
   <p><button id="deepResearch" type="button">🔎 Run Deep Research</button></p>
+  <p><button id="finalVerdict" class="primary" type="button">🏆 GENERATE FINAL VERDICT</button></p>
+
+  <p class="notice">Final Verdict runs the statistical model, Gemini, Groq and Deep Research after one confirmation. Deep Research may use up to six API requests. Saved research may reduce the number of new requests. AI and research availability depends on your server configuration, provider limits and match data.</p>
 
   <p id="analysisStatus" class="muted">Your account must be approved before using predictions.</p>
   <div id="prediction" class="results hidden"></div>
@@ -266,6 +285,11 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
     <h3>🔎 Deep Match Research</h3>
     <p id="researchStatus" class="research-status">Research has not started.</p>
     <div id="researchResults"></div>
+  </div>
+
+  <div id="finalVerdictBox" class="final-verdict-card hidden">
+    <h3>🏆 Browndy Final Verdict</h3>
+    <div id="finalVerdictResults"></div>
   </div>
 
   <p id="dataNote" class="notice">Predictions are estimates, not guarantees.</p>
@@ -280,10 +304,10 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
   <p>The statistical model estimates scoring rates from recent completed matches and uses a Poisson model to estimate correct scores and match markets.</p>
   <p>The prediction rating shows the probability of the model's most likely match outcome. It is not a guarantee that the prediction will win.</p>
   <p>When there is not enough recent match data, the app will clearly show a low-data warning.</p>
-  <p>Deep Research can request fixture information, statistics, events, lineups and injury information from API-Football when available.</p>
+  <p>Deep Research can request fixture information, statistics, events, lineups and injury information from the configured research provider when available.</p>
   <p>Gemini and Groq are configured as separate AI providers.</p>
   <p class="notice">AI analysis is OFF until you choose to run it. External AI requests may consume paid credits or incur charges. Check your provider accounts before using them.</p>
-  <p class="notice">Deep Research uses API-Football requests. It is run only when you press its button and may consume your daily request allowance.</p>
+  <p class="notice">Deep Research uses external football data requests. It is run only when you press its button or generate a Final Verdict, and may consume your daily request allowance.</p>
   <p class="notice">If research data is unavailable for a match, the app will report that rather than inventing information.</p>
   <p class="notice">Predictions and research are estimates and information, not guarantees of match outcomes. Never gamble with money you cannot afford to lose.</p>
 </div>
@@ -366,11 +390,11 @@ const BETSLIP_STORAGE = "browndy_betslip_v1";
 
 const RESEARCH_CACHE_KEY = "browndy_research_cache_v1";
 const RESEARCH_CACHE_TTL = {
-  fixture: 60 * 60 * 1000,
-  statistics: 30 * 60 * 1000,
-  events: 15 * 60 * 1000,
-  lineups: 30 * 60 * 1000,
-  injuries: 30 * 60 * 1000
+  fixture:60*60*1000,
+  statistics:30*60*1000,
+  events:15*60*1000,
+  lineups:30*60*1000,
+  injuries:30*60*1000
 };
 
 const RESEARCH_REQUEST_GAP = 15000;
@@ -389,21 +413,24 @@ const RESEARCH_SECTIONS = [
   {key:"injuries",label:"Injuries and suspensions"}
 ];
 
-let matches = [];
-let recentMatches = [];
-let currentStatistical = null;
-let currentAIResults = [];
-let selectedMatch = null;
-let premiumAccessGranted = false;
-let appStarted = false;
-let researchRunning = false;
+let matches=[];
+let recentMatches=[];
+let currentStatistical=null;
+let currentAIResults=[];
+let currentResearchResults=[];
+let currentResearchIdentity="";
+let selectedMatch=null;
+let premiumAccessGranted=false;
+let appStarted=false;
+let researchRunning=false;
+let finalVerdictRunning=false;
 
 function getAuthToken(){
   return sessionStorage.getItem(TOKEN_KEY) || "";
 }
 
 function authHeaders(){
-  const token = getAuthToken();
+  const token=getAuthToken();
   return token ? {"Authorization":`Bearer ${token}`} : {};
 }
 
@@ -432,6 +459,24 @@ function normalizeTeamName(name){
 
 function sameTeamName(a,b){
   return normalizeTeamName(a)===normalizeTeamName(b);
+}
+
+function analysisIdentity(){
+  return [
+    normalizeTeamName($("home").value),
+    normalizeTeamName($("away").value),
+    $("competition").value.trim().toLowerCase(),
+    $("kickoff").value
+  ].join("|");
+}
+
+function invalidateAnalysisResults(){
+  currentStatistical=null;
+  currentAIResults=[];
+  currentResearchResults=[];
+  currentResearchIdentity="";
+  $("finalVerdictBox").classList.add("hidden");
+  $("finalVerdictResults").innerHTML="";
 }
 
 function scoreParts(score){
@@ -709,7 +754,7 @@ $("openBookmaker").addEventListener("click",()=>{
 });
 
 /* =========================
-   END BET SLIP
+   FIXTURE CACHE
    ========================= */
 
 function saveFixturesCache(){
@@ -867,7 +912,7 @@ function renderFixtureLists(){
 $("matchSearch").addEventListener("input",renderFixtureLists);
 
 /* =========================
-   AUTOMATIC OFFICIAL RESULTS
+   OFFICIAL RESULTS
    ========================= */
 
 function syncOfficialResults(){
@@ -876,10 +921,8 @@ function syncOfficialResults(){
 
   function dateKey(value){
     if(!value) return "";
-
     const direct=String(value).match(/^(\d{4}-\d{2}-\d{2})/);
     if(direct) return direct[1];
-
     const date=new Date(value);
     if(Number.isNaN(date.getTime())) return "";
     return date.toISOString().slice(0,10);
@@ -895,13 +938,11 @@ function syncOfficialResults(){
   }
 
   for(const prediction of history){
-    // Never replace a result already entered manually or matched officially.
     if(prediction.actual) continue;
 
     const savedId=String(prediction.matchId || "");
     let officialMatch=null;
 
-    // First try the exact fixture ID.
     if(savedId){
       officialMatch=recentMatches.find(match=>
         fixtureId(match)===savedId &&
@@ -909,7 +950,6 @@ function syncOfficialResults(){
       );
     }
 
-    // If there is no exact ID match, require both team names and the date.
     if(!officialMatch){
       const predictionDate=dateKey(prediction.kickoff);
 
@@ -934,10 +974,7 @@ function syncOfficialResults(){
     const score=matchScore(officialMatch);
     if(!score) continue;
 
-    prediction.actual={
-      home:score.home,
-      away:score.away
-    };
+    prediction.actual={home:score.home,away:score.away};
     prediction.resultSource="official";
     prediction.resultUpdatedAt=new Date().toISOString();
     changed=true;
@@ -1003,7 +1040,6 @@ async function loadMatches(){
       $("feedStatus").textContent+=` Some fixture requests failed: ${data.upcomingError}`;
     }
 
-    // This function is defined above and cannot cause a missing-function error.
     syncOfficialResults();
     renderHistory();
 
@@ -1031,7 +1067,6 @@ async function loadMatches(){
       $("feedStatus").innerHTML=
         `<span class="offline-label">OFFLINE MODE</span> · Showing saved fixtures from ${safe(savedDate)}.`;
 
-      // Also check saved results against the cached finished matches.
       syncOfficialResults();
 
     }else{
@@ -1052,14 +1087,12 @@ async function loadMatches(){
 
 window.addEventListener("offline",()=>{
   if(!premiumAccessGranted) return;
-
   $("feedStatus").innerHTML=
     "<span class='offline-label'>OFFLINE MODE</span> · Your saved fixtures and device history remain available.";
 });
 
 window.addEventListener("online",()=>{
   if(!premiumAccessGranted) return;
-
   $("feedStatus").textContent="Internet connection restored. Updating fixtures...";
   loadMatches();
 });
@@ -1072,6 +1105,8 @@ function resetResearch(){
   $("researchBox").classList.add("hidden");
   $("researchStatus").textContent="Research has not started.";
   $("researchResults").innerHTML="";
+  currentResearchResults=[];
+  currentResearchIdentity="";
 }
 
 document.addEventListener("click",event=>{
@@ -1091,7 +1126,12 @@ document.addEventListener("click",event=>{
   $("kickoff").value=dateInputValue(match.utcDate || match.date);
 
   selectedMatch=isRecent ? null : match;
+
+  invalidateAnalysisResults();
   resetResearch();
+
+  $("prediction").classList.add("hidden");
+  $("geminiBox").classList.add("hidden");
 
   $("analysisStatus").textContent=isRecent
     ? "Completed match selected. It will not be saved as a new upcoming fixture."
@@ -1108,28 +1148,17 @@ document.addEventListener("click",event=>{
   $("home").focus();
 });
 
-/* Clear the selected fixture if ANY of its details are changed. */
+/* Changing match details clears old predictions and research. */
 ["home","away","competition","kickoff"].forEach(id=>{
   $(id).addEventListener("input",()=>{
+    invalidateAnalysisResults();
+
     if(!selectedMatch) return;
 
-    const sameHome=sameTeamName(
-      $("home").value,
-      teamName(selectedMatch.homeTeam)
-    );
-
-    const sameAway=sameTeamName(
-      $("away").value,
-      teamName(selectedMatch.awayTeam)
-    );
-
-    const sameCompetition=
-      $("competition").value.trim()===competitionName(selectedMatch);
-
-    const sameKickoff=
-      $("kickoff").value===dateInputValue(
-        selectedMatch.utcDate || selectedMatch.date
-      );
+    const sameHome=sameTeamName($("home").value,teamName(selectedMatch.homeTeam));
+    const sameAway=sameTeamName($("away").value,teamName(selectedMatch.awayTeam));
+    const sameCompetition=$("competition").value.trim()===competitionName(selectedMatch);
+    const sameKickoff=$("kickoff").value===dateInputValue(selectedMatch.utcDate || selectedMatch.date);
 
     if(!sameHome || !sameAway || !sameCompetition || !sameKickoff){
       clearSelectedMatch();
@@ -1141,7 +1170,6 @@ document.addEventListener("click",event=>{
 function completedMatches(team){
   return recentMatches.filter(match=>{
     const score=matchScore(match);
-
     return score && (
       sameTeamName(teamName(match.homeTeam),team) ||
       sameTeamName(teamName(match.awayTeam),team)
@@ -1151,9 +1179,7 @@ function completedMatches(team){
 
 function poisson(lambda,k){
   let factorial=1;
-
   for(let i=1;i<=k;i++) factorial*=i;
-
   return Math.exp(-lambda)*Math.pow(lambda,k)/factorial;
 }
 
@@ -1166,7 +1192,6 @@ function teamRates(team){
     if(!score) return;
 
     const isHome=sameTeamName(teamName(match.homeTeam),team);
-
     scored+=isHome ? score.home : score.away;
     conceded+=isHome ? score.away : score.home;
     count++;
@@ -1203,9 +1228,7 @@ function makePrediction(home,away){
 
   for(let h=0;h<=8;h++){
     for(let a=0;a<=8;a++){
-      const probability=
-        poisson(model.homeGoals,h)*poisson(model.awayGoals,a);
-
+      const probability=poisson(model.homeGoals,h)*poisson(model.awayGoals,a);
       totalProbability+=probability;
 
       if(probability>bestScore.probability){
@@ -1295,11 +1318,9 @@ function parseScore(value){
 
 function normalizeOutcome(value){
   const text=String(value || "").toLowerCase();
-
   if(text.includes("home")) return "Home win";
   if(text.includes("away")) return "Away win";
   if(text.includes("draw")) return "Draw";
-
   return "";
 }
 
@@ -1310,19 +1331,15 @@ function normalizeDouble(value){
 
 function normalizeGoals(value){
   const text=String(value || "").toLowerCase();
-
   if(text.includes("over")) return "Over 2.5";
   if(text.includes("under")) return "Under 2.5";
-
   return "";
 }
 
 function normalizeBtts(value){
   const text=String(value || "").toLowerCase();
-
   if(text.includes("yes")) return "Yes";
   if(text.includes("no")) return "No";
-
   return "";
 }
 
@@ -1402,10 +1419,8 @@ async function callAI(provider,home,away,competition){
 function researchDateValue(){
   const value=$("kickoff").value.trim();
   if(!value) return "";
-
   const date=new Date(value);
   if(Number.isNaN(date.getTime())) return "";
-
   return value.slice(0,10);
 }
 
@@ -1442,12 +1457,9 @@ function getCachedResearch(fixtureId,section){
   const cache=readResearchCache();
   const entry=cache[researchCacheKey(fixtureId,section)];
 
-  if(!entry || !entry.savedAt || !Number.isFinite(entry.savedAt)){
-    return null;
-  }
+  if(!entry || !entry.savedAt || !Number.isFinite(entry.savedAt)) return null;
 
   const ttl=RESEARCH_CACHE_TTL[section] || 0;
-
   if(Date.now()-entry.savedAt>ttl) return null;
 
   return entry.data || null;
@@ -1521,12 +1533,8 @@ function historicalFormSummary(home,away){
       losses,
       goalsFor,
       goalsAgainst,
-      averageScored:records.length
-        ? (goalsFor/records.length).toFixed(2)
-        : "Unavailable",
-      averageConceded:records.length
-        ? (goalsAgainst/records.length).toFixed(2)
-        : "Unavailable",
+      averageScored:records.length ? (goalsFor/records.length).toFixed(2) : "Unavailable",
+      averageConceded:records.length ? (goalsAgainst/records.length).toFixed(2) : "Unavailable",
       records
     };
   });
@@ -1584,9 +1592,7 @@ function researchSectionSummary(section,items){
   if(section==="statistics"){
     return items.map(teamData=>{
       const team=teamData.team?.name || "Team";
-      const stats=Array.isArray(teamData.statistics)
-        ? teamData.statistics
-        : [];
+      const stats=Array.isArray(teamData.statistics) ? teamData.statistics : [];
 
       return `
         <p><strong>${safe(team)}</strong></p>
@@ -1620,9 +1626,7 @@ function researchSectionSummary(section,items){
       <p><strong>Goal assists recorded:</strong> ${assists.length}</p>
       ${items.map(event=>{
         const player=event.player?.name || "Player unavailable";
-        const assist=event.assist?.name ||
-          event.assist?.player?.name ||
-          "No assist recorded";
+        const assist=event.assist?.name || event.assist?.player?.name || "No assist recorded";
         const detail=event.detail || event.type || "Event";
         const team=event.team?.name || "Team unavailable";
 
@@ -1642,26 +1646,18 @@ function researchSectionSummary(section,items){
 
   if(section==="lineups"){
     return items.map(lineup=>{
-      const players=Array.isArray(lineup.startXI)
-        ? lineup.startXI
-        : [];
-      const substitutes=Array.isArray(lineup.substitutes)
-        ? lineup.substitutes
-        : [];
+      const players=Array.isArray(lineup.startXI) ? lineup.startXI : [];
+      const substitutes=Array.isArray(lineup.substitutes) ? lineup.substitutes : [];
 
       return `
         <p><strong>${safe(lineup.team?.name || "Team")}</strong></p>
         <p>Formation: ${safe(lineup.formation || "Unavailable")}</p>
         <p>Coach: ${safe(lineup.coach?.name || "Unavailable")}</p>
         <p>Starting players: ${
-          players.map(player=>
-            safe(player.player?.name || player.name || "Unknown")
-          ).join(", ") || "Unavailable"
+          players.map(player=>safe(player.player?.name || player.name || "Unknown")).join(", ") || "Unavailable"
         }</p>
         <p>Substitutes: ${
-          substitutes.map(player=>
-            safe(player.player?.name || player.name || "Unknown")
-          ).join(", ") || "Unavailable"
+          substitutes.map(player=>safe(player.player?.name || player.name || "Unknown")).join(", ") || "Unavailable"
         }</p>`;
     }).join("");
   }
@@ -1715,24 +1711,16 @@ function wait(milliseconds){
 function getRetrySeconds(response,data){
   const bodyValue=Number(data?.retryAfter);
 
-  if(Number.isFinite(bodyValue) && bodyValue>0){
-    return Math.ceil(bodyValue);
-  }
+  if(Number.isFinite(bodyValue) && bodyValue>0) return Math.ceil(bodyValue);
 
   const header=response.headers.get("Retry-After");
 
   if(header){
     const seconds=Number(header);
-
-    if(Number.isFinite(seconds) && seconds>0){
-      return Math.ceil(seconds);
-    }
+    if(Number.isFinite(seconds) && seconds>0) return Math.ceil(seconds);
 
     const date=Date.parse(header);
-
-    if(Number.isFinite(date)){
-      return Math.max(1,Math.ceil((date-Date.now())/1000));
-    }
+    if(Number.isFinite(date)) return Math.max(1,Math.ceil((date-Date.now())/1000));
   }
 
   return 0;
@@ -1743,10 +1731,8 @@ async function researchRequest(url){
 
   if(lastResearchRequestAt && elapsed<RESEARCH_REQUEST_GAP){
     const remaining=RESEARCH_REQUEST_GAP-elapsed;
-
     $("researchStatus").textContent=
       `Waiting ${Math.ceil(remaining/1000)} seconds before the next API request...`;
-
     await wait(remaining);
   }
 
@@ -1761,9 +1747,7 @@ async function researchRequest(url){
       cache:"no-store"
     });
   }catch(error){
-    throw new Error(
-      `Network error: ${error.message || "Could not contact the research server."}`
-    );
+    throw new Error(`Network error: ${error.message || "Could not contact the research server."}`);
   }
 
   const raw=await response.text();
@@ -1777,7 +1761,6 @@ async function researchRequest(url){
 
   if(response.status===429 || data.rateLimit===true){
     const retryAfter=getRetrySeconds(response,data);
-
     const message=retryAfter
       ? `Rate limit reached. Wait about ${retryAfter} seconds.`
       : "Rate limit reached. Try again later.";
@@ -1785,7 +1768,6 @@ async function researchRequest(url){
     const error=new Error(message);
     error.rateLimit=true;
     error.retryAfter=retryAfter;
-
     throw error;
   }
 
@@ -1829,7 +1811,6 @@ function normalizeFixtureId(value){
   if(value && typeof value==="object"){
     return value.id ?? value.fixture?.id ?? value.fixture_id ?? "";
   }
-
   return value ?? "";
 }
 
@@ -1843,7 +1824,6 @@ function researchItemsFromResponse(result,section){
 
   const unavailable=unavailableList.find(item=>{
     if(typeof item==="string") return item===section;
-
     return item?.section===section || item?.key===section;
   });
 
@@ -1852,42 +1832,40 @@ function researchItemsFromResponse(result,section){
   if(unavailable){
     unavailableReason=typeof unavailable==="string"
       ? "The API reported this section as unavailable."
-      : unavailable.reason ||
-        unavailable.message ||
-        unavailable.error ||
+      : unavailable.reason || unavailable.message || unavailable.error ||
         "The API reported this section as unavailable.";
   }else if(result?.unavailable===true && !items.length){
-    unavailableReason=
-      result.message ||
+    unavailableReason=result.message ||
       "The research provider reported that this section is unavailable.";
   }else if(!items.length){
-    unavailableReason=
-      result?.message ||
-      "No records were returned for this section.";
+    unavailableReason=result?.message || "No records were returned for this section.";
   }
 
   return {items,unavailableReason};
 }
 
-async function runDeepResearch(){
-  if(researchRunning) return;
+/*
+ * skipConfirm is used only by Final Verdict.
+ * Final Verdict has already asked the user for permission once.
+ */
+async function runDeepResearch(options={}){
+  const skipConfirm=options.skipConfirm===true;
+
+  if(researchRunning) return false;
 
   if(!premiumAccessGranted){
-    $("analysisStatus").textContent=
-      "An active approved Premium subscription is required.";
-    return;
+    $("analysisStatus").textContent="An active approved Premium subscription is required.";
+    return false;
   }
 
   if(!getAuthToken()){
-    $("analysisStatus").textContent=
-      "Please log in again to use Deep Research.";
-    return;
+    $("analysisStatus").textContent="Please log in again to use Deep Research.";
+    return false;
   }
 
   if(!navigator.onLine){
-    $("analysisStatus").textContent=
-      "Deep Research requires an internet connection.";
-    return;
+    $("analysisStatus").textContent="Deep Research requires an internet connection.";
+    return false;
   }
 
   const home=$("home").value.trim();
@@ -1897,25 +1875,28 @@ async function runDeepResearch(){
   if(!home || !away || !date){
     $("analysisStatus").textContent=
       "Select a match with a date, or enter both teams and the match date.";
-    return;
+    return false;
   }
 
   if(sameTeamName(home,away)){
     $("analysisStatus").textContent="Choose two different teams.";
-    return;
+    return false;
   }
 
-  if(!confirm(
-    "Deep Research will check recent historical form and may request up to 6 API-Football requests. Saved research results will be reused when still fresh. Requests are spaced at least 15 seconds apart. Continue?"
+  if(!skipConfirm && !confirm(
+    "Deep Research may request up to 6 football data API requests. Saved research results will be reused when still fresh. Requests are spaced at least 15 seconds apart. Continue?"
   )){
-    return;
+    return false;
   }
 
   researchRunning=true;
+  currentResearchResults=[];
+  currentResearchIdentity=analysisIdentity();
+
   $("deepResearch").disabled=true;
   $("researchBox").classList.remove("hidden");
   $("researchResults").innerHTML="";
-  $("researchStatus").textContent="Finding the API-Football fixture...";
+  $("researchStatus").textContent="Finding the match fixture...";
 
   const collected=[];
   let rateLimited=false;
@@ -1924,11 +1905,7 @@ async function runDeepResearch(){
   let cacheHits=0;
 
   try{
-    const matchUrl=new URL(
-      RESEARCH_MATCH_API,
-      window.location.origin
-    );
-
+    const matchUrl=new URL(RESEARCH_MATCH_API,window.location.origin);
     matchUrl.searchParams.set("home",home);
     matchUrl.searchParams.set("away",away);
     matchUrl.searchParams.set("date",date);
@@ -1969,22 +1946,16 @@ async function runDeepResearch(){
         collected.push({
           key:section.key,
           items:[],
-          unavailableReason:
-            "Internet connection was lost before this section could be requested.",
+          unavailableReason:"Internet connection was lost before this section could be requested.",
           fromCache:false
         });
-
         continue;
       }
 
       $("researchStatus").textContent=
         `Requesting ${section.label} (${index+1}/${RESEARCH_SECTIONS.length}). Please wait...`;
 
-      const researchUrl=new URL(
-        RESEARCH_API,
-        window.location.origin
-      );
-
+      const researchUrl=new URL(RESEARCH_API,window.location.origin);
       researchUrl.searchParams.set("fixture",fixtureId);
       researchUrl.searchParams.set("section",section.key);
 
@@ -2017,16 +1988,11 @@ async function runDeepResearch(){
             fromCache:false
           });
 
-          for(
-            let remaining=index+1;
-            remaining<RESEARCH_SECTIONS.length;
-            remaining++
-          ){
+          for(let remaining=index+1;remaining<RESEARCH_SECTIONS.length;remaining++){
             collected.push({
               key:RESEARCH_SECTIONS[remaining].key,
               items:[],
-              unavailableReason:
-                "Not requested because API-Football rate limiting stopped this research run.",
+              unavailableReason:"Not requested because the API request limit stopped this research run.",
               fromCache:false
             });
           }
@@ -2037,12 +2003,14 @@ async function runDeepResearch(){
         collected.push({
           key:section.key,
           items:[],
-          unavailableReason:
-            error.message || "The research request failed.",
+          unavailableReason:error.message || "The research request failed.",
           fromCache:false
         });
       }
     }
+
+    currentResearchResults=collected;
+    currentResearchIdentity=analysisIdentity();
 
     const historicalHTML=renderHistoricalForm(home,away);
 
@@ -2070,26 +2038,31 @@ async function runDeepResearch(){
 
     if(rateLimited){
       $("researchStatus").innerHTML=
-        `<span class="error">Research stopped because API-Football reached its request limit.</span> ${safe(summary)}`;
+        `<span class="error">Research stopped because the provider reached its request limit.</span> ${safe(summary)}`;
 
       $("analysisStatus").textContent=
-        "Rate limit reached. No more research requests were sent. Try again later; saved sections remain available.";
+        "Research request limit reached. No more research requests were sent.";
 
     }else{
       $("researchStatus").textContent=
         `Research finished for ${matchData.home || home} vs ${matchData.away || away}. ${summary} Fixture ID: ${fixtureId}.`;
 
       $("analysisStatus").textContent=unavailableCount
-        ? `${summary} Some information was unavailable. Check the section details below.`
+        ? `${summary} Some information was unavailable.`
         : `Deep Research completed. ${summary}`;
     }
 
+    return true;
+
   }catch(error){
+    currentResearchResults=[];
+    currentResearchIdentity=analysisIdentity();
+
     $("researchStatus").innerHTML=
       `<span class="error">${safe(error.message || "Deep Research failed.")}</span>`;
 
-    $("analysisStatus").textContent=
-      error.message || "Deep Research failed.";
+    $("analysisStatus").textContent=error.message || "Deep Research failed.";
+    return false;
 
   }finally{
     researchRunning=false;
@@ -2097,14 +2070,15 @@ async function runDeepResearch(){
   }
 }
 
-$("deepResearch").addEventListener("click",runDeepResearch);
+$("deepResearch").addEventListener("click",()=>runDeepResearch());
 
-/* END DEEP RESEARCH */
+/* =========================
+   SAVE PREDICTION
+   ========================= */
 
 async function savePrediction(prediction,type="Statistical"){
   if(!premiumAccessGranted){
-    $("analysisStatus").textContent=
-      "An active approved subscription is required.";
+    $("analysisStatus").textContent="An active approved subscription is required.";
     return;
   }
 
@@ -2124,12 +2098,7 @@ async function savePrediction(prediction,type="Statistical"){
     btts:prediction.btts || "",
     type,
     actual:null,
-
-    // Accept fixture ID 0 as well as ordinary positive IDs.
-    matchId:selectedMatch?.id!=null
-      ? String(selectedMatch.id)
-      : null,
-
+    matchId:selectedMatch?.id!=null ? String(selectedMatch.id) : null,
     competition:$("competition").value.trim() || "Football",
     kickoff:selectedMatch?.utcDate || $("kickoff").value || null,
     databaseStatus:"Device only"
@@ -2175,9 +2144,7 @@ async function savePrediction(prediction,type="Statistical"){
     const data=await response.json().catch(()=>({}));
 
     if(!response.ok){
-      throw new Error(
-        data.error || `Online save failed (${response.status}).`
-      );
+      throw new Error(data.error || `Online save failed (${response.status}).`);
     }
 
     localItem.databaseStatus="Saved to online account";
@@ -2202,10 +2169,13 @@ async function savePrediction(prediction,type="Statistical"){
   }
 }
 
+/* =========================
+   STATISTICAL PREDICTION
+   ========================= */
+
 $("analyse").addEventListener("click",async()=>{
   if(!premiumAccessGranted){
-    $("analysisStatus").textContent=
-      "Please complete your subscription and wait for admin approval.";
+    $("analysisStatus").textContent="Please complete your subscription and wait for admin approval.";
     return;
   }
 
@@ -2228,8 +2198,7 @@ $("analyse").addEventListener("click",async()=>{
     currentStatistical=makePrediction(home,away);
     showPrediction(currentStatistical);
 
-    $("analysisStatus").textContent=
-      "Statistical analysis completed. Saving prediction...";
+    $("analysisStatus").textContent="Statistical analysis completed. Saving prediction...";
 
     $("dataNote").textContent=
       "Based on available recent completed results and a statistical model. If recent data is unavailable, a baseline estimate is used.";
@@ -2237,18 +2206,19 @@ $("analyse").addEventListener("click",async()=>{
     await savePrediction(currentStatistical,"Statistical");
 
   }catch(error){
-    $("analysisStatus").textContent=
-      error.message || "Unable to generate prediction.";
-
+    $("analysisStatus").textContent=error.message || "Unable to generate prediction.";
   }finally{
     $("analyse").disabled=false;
   }
 });
 
+/* =========================
+   INDIVIDUAL AI COMPARISON
+   ========================= */
+
 $("runAI").addEventListener("click",async()=>{
   if(!premiumAccessGranted){
-    $("analysisStatus").textContent=
-      "An active approved subscription is required.";
+    $("analysisStatus").textContent="An active approved subscription is required.";
     return;
   }
 
@@ -2266,27 +2236,21 @@ $("runAI").addEventListener("click",async()=>{
   }
 
   if(!getAuthToken()){
-    $("analysisStatus").textContent=
-      "Please log in before using AI analysis.";
+    $("analysisStatus").textContent="Please log in before using AI analysis.";
     return;
   }
 
   if(!navigator.onLine){
-    $("analysisStatus").textContent=
-      "AI analysis requires an internet connection.";
+    $("analysisStatus").textContent="AI analysis requires an internet connection.";
     return;
   }
 
-  if(!confirm(
-    "AI analysis uses external providers. Your API requests may consume paid credits. Continue?"
-  )){
+  if(!confirm("AI analysis uses external providers. Your API requests may consume paid credits. Continue?")){
     return;
   }
 
   $("runAI").disabled=true;
-  $("analysisStatus").textContent=
-    "Running Gemini and Groq analysis...";
-
+  $("analysisStatus").textContent="Running Gemini and Groq analysis...";
   $("geminiBox").classList.remove("hidden");
   $("geminiBox").textContent="AI analysis in progress...";
 
@@ -2294,9 +2258,7 @@ $("runAI").addEventListener("click",async()=>{
 
   try{
     const results=await Promise.allSettled(
-      AI_PROVIDERS.map(provider=>
-        callAI(provider,home,away,competition)
-      )
+      AI_PROVIDERS.map(provider=>callAI(provider,home,away,competition))
     );
 
     currentAIResults=results
@@ -2304,11 +2266,9 @@ $("runAI").addEventListener("click",async()=>{
       .map(result=>result.value);
 
     if(!currentAIResults.length){
-      throw new Error(
-        results.map(result=>
-          result.reason?.message || "Provider error"
-        ).join(" | ")
-      );
+      throw new Error(results.map(result=>
+        result.reason?.message || "Provider error"
+      ).join(" | "));
     }
 
     const consensus=consensusPrediction(currentAIResults);
@@ -2332,8 +2292,7 @@ $("runAI").addEventListener("click",async()=>{
       <p>Goals: ${safe(consensus.goals || "No consensus")}</p>
       <p>BTTS: ${safe(consensus.btts || "No consensus")}</p>
       ${slipAddButtons({
-        home,
-        away,
+        home,away,
         score:consensus.score,
         outcome:consensus.outcome,
         doubleChance:consensus.doubleChance,
@@ -2345,8 +2304,7 @@ $("runAI").addEventListener("click",async()=>{
       `${currentAIResults.length} AI provider(s) responded. Saving AI prediction...`;
 
     await savePrediction({
-      home,
-      away,
+      home,away,
       score:consensus.score || "",
       outcome:consensus.outcome || "",
       doubleChance:consensus.doubleChance || "",
@@ -2355,16 +2313,432 @@ $("runAI").addEventListener("click",async()=>{
     },"AI consensus");
 
   }catch(error){
-    $("analysisStatus").textContent=
-      error.message || "AI analysis failed.";
-
-    $("geminiBox").textContent=
-      error.message || "AI providers could not respond.";
-
+    $("analysisStatus").textContent=error.message || "AI analysis failed.";
+    $("geminiBox").textContent=error.message || "AI providers could not respond.";
   }finally{
     $("runAI").disabled=false;
   }
 });
+
+/* =========================
+   FINAL VERDICT
+   ========================= */
+
+/*
+ * Each market is voted on separately.
+ * Only systems that actually returned a value for that market count.
+ * If there is a tie, the statistical prediction is used as the tie-breaker.
+ * Research is supporting information, not an extra prediction vote.
+ */
+
+function voteForMarket(field,statistical,aiResults){
+  const votes=[];
+
+  if(statistical && statistical[field]){
+    votes.push({
+      name:"Statistical model",
+      value:statistical[field],
+      statistical:true
+    });
+  }
+
+  aiResults.forEach(result=>{
+    if(result && result[field]){
+      votes.push({
+        name:result.provider,
+        value:result[field],
+        statistical:false
+      });
+    }
+  });
+
+  if(!votes.length){
+    return {
+      value:"",
+      agreement:"No result",
+      voters:0,
+      total:0,
+      tieBreak:false,
+      votes:[]
+    };
+  }
+
+  const counts={};
+
+  votes.forEach(vote=>{
+    counts[vote.value]=(counts[vote.value] || 0)+1;
+  });
+
+  const maximum=Math.max(...Object.values(counts));
+  const tiedValues=Object.keys(counts).filter(value=>counts[value]===maximum);
+
+  let chosen="";
+  let tieBreak=false;
+
+  if(tiedValues.length===1){
+    chosen=tiedValues[0];
+  }else{
+    const statisticalVote=votes.find(vote=>
+      vote.statistical && tiedValues.includes(vote.value)
+    );
+
+    if(statisticalVote){
+      chosen=statisticalVote.value;
+      tieBreak=true;
+    }else{
+      chosen=tiedValues[0];
+      tieBreak=true;
+    }
+  }
+
+  return {
+    value:chosen,
+    agreement:`${counts[chosen]}/${votes.length} systems`,
+    voters:votes.length,
+    total:votes.length,
+    tieBreak,
+    votes
+  };
+}
+
+function verdictMarketHTML(label,result){
+  if(!result.value){
+    return `
+      <div class="verdict-market">
+        <span>${safe(label)}</span>
+        <strong class="error">Unavailable</strong>
+      </div>`;
+  }
+
+  return `
+    <div class="verdict-market">
+      <span>
+        ${safe(label)}
+        <br><small class="muted">Agreement: ${safe(result.agreement)}</small>
+        ${result.tieBreak ? `<br><small class="offline-label">Statistical tie-breaker used</small>` : ""}
+      </span>
+      <strong>${safe(result.value)}</strong>
+    </div>`;
+}
+
+function researchVerdictStatus(){
+  if(currentResearchIdentity!==analysisIdentity()){
+    return {
+      label:"Deep Research",
+      message:"Not completed for this exact match.",
+      ok:false
+    };
+  }
+
+  if(!currentResearchResults.length){
+    return {
+      label:"Deep Research",
+      message:"Unavailable or unsuccessful. Research did not provide usable sections.",
+      ok:false
+    };
+  }
+
+  const available=currentResearchResults.filter(result=>
+    Array.isArray(result.items) &&
+    result.items.length>0 &&
+    !result.unavailableReason
+  ).length;
+
+  return {
+    label:"Deep Research",
+    message:`${available} of 5 research sections returned data. Research is supporting information, not a prediction vote.`,
+    ok:available>0
+  };
+}
+
+async function generateFinalVerdict(){
+  if(finalVerdictRunning || researchRunning) return;
+
+  if(!premiumAccessGranted){
+    $("analysisStatus").textContent="An active approved Premium subscription is required.";
+    return;
+  }
+
+  const home=$("home").value.trim();
+  const away=$("away").value.trim();
+
+  if(!home || !away){
+    $("analysisStatus").textContent="Enter both teams or select a match first.";
+    return;
+  }
+
+  if(sameTeamName(home,away)){
+    $("analysisStatus").textContent="Choose two different teams.";
+    return;
+  }
+
+  if(!getAuthToken()){
+    $("analysisStatus").textContent="Please log in again before generating a Final Verdict.";
+    return;
+  }
+
+  const hasDate=Boolean(researchDateValue());
+  const canUseExternal=navigator.onLine;
+
+  const confirmation=
+    "BROWNDY FINAL VERDICT\n\n"+
+    "This will:\n"+
+    "1. Generate a statistical prediction.\n"+
+    "2. Request Gemini analysis.\n"+
+    "3. Request Groq analysis.\n"+
+    (canUseExternal
+      ? "4. Run Deep Research. It may use up to 6 football data API requests. Fresh saved sections may be reused.\n"
+      : "4. Skip Deep Research because your device is offline.\n")+
+    "\nAI requests may use provider credits. Research requests may use your football data API allowance."+
+    (hasDate ? "" : "\n\nNo match date is entered, so Deep Research cannot find the fixture.")+
+    "\n\nContinue?";
+
+  if(!confirm(confirmation)) return;
+
+  finalVerdictRunning=true;
+  $("finalVerdict").disabled=true;
+  $("runAI").disabled=true;
+  $("deepResearch").disabled=true;
+
+  $("finalVerdictBox").classList.remove("hidden");
+  $("finalVerdictResults").innerHTML=
+    `<p class="muted">Generating statistical prediction and requesting available providers. Please wait...</p>`;
+
+  $("analysisStatus").textContent="Final Verdict: generating statistical prediction...";
+
+  const identity=analysisIdentity();
+  let statistical=null;
+  let aiResults=[];
+  const providerStatuses=[];
+
+  try{
+    statistical=makePrediction(home,away);
+    currentStatistical=statistical;
+    showPrediction(statistical);
+
+    $("analysisStatus").textContent="Final Verdict: requesting Gemini and Groq...";
+
+    if(canUseExternal){
+      if(getAuthToken()){
+        const aiSettled=await Promise.allSettled(
+          AI_PROVIDERS.map(provider=>callAI(
+            provider,
+            home,
+            away,
+            $("competition").value.trim()
+          ))
+        );
+
+        aiSettled.forEach((result,index)=>{
+          const provider=AI_PROVIDERS[index];
+
+          if(result.status==="fulfilled"){
+            aiResults.push(result.value);
+
+            const hasAnyPrediction=[
+              result.value.score,
+              result.value.outcome,
+              result.value.doubleChance,
+              result.value.goals,
+              result.value.btts
+            ].some(Boolean);
+
+            providerStatuses.push({
+              name:provider.name,
+              ok:hasAnyPrediction,
+              message:hasAnyPrediction
+                ? "Responded successfully."
+                : "Responded, but did not provide usable prediction fields."
+            });
+          }else{
+            providerStatuses.push({
+              name:provider.name,
+              ok:false,
+              message:result.reason?.message || "Request failed."
+            });
+          }
+        });
+      }else{
+        AI_PROVIDERS.forEach(provider=>{
+          providerStatuses.push({
+            name:provider.name,
+            ok:false,
+            message:"Login token unavailable."
+          });
+        });
+      }
+    }else{
+      AI_PROVIDERS.forEach(provider=>{
+        providerStatuses.push({
+          name:provider.name,
+          ok:false,
+          message:"Skipped because the device is offline."
+        });
+      });
+    }
+
+    currentAIResults=aiResults;
+
+    let researchAttempted=false;
+
+    if(canUseExternal && hasDate){
+      $("analysisStatus").textContent=
+        "Final Verdict: AI requests finished. Starting Deep Research. This can take time because requests are spaced out...";
+
+      researchAttempted=true;
+      await runDeepResearch({skipConfirm:true});
+
+    }else{
+      currentResearchResults=[];
+      currentResearchIdentity=identity;
+    }
+
+    if(analysisIdentity()!==identity){
+      throw new Error("The match details changed while Final Verdict was running. Please generate it again.");
+    }
+
+    const fields=[
+      ["score","Correct score"],
+      ["outcome","Match outcome"],
+      ["doubleChance","Double chance"],
+      ["goals","Over/Under 2.5"],
+      ["btts","Both teams to score"]
+    ];
+
+    const verdict={
+      home,
+      away,
+      score:"",
+      outcome:"",
+      doubleChance:"",
+      goals:"",
+      btts:""
+    };
+
+    const marketResults={};
+
+    fields.forEach(([field,label])=>{
+      const result=voteForMarket(field,statistical,aiResults);
+      marketResults[field]=result;
+      verdict[field]=result.value;
+    });
+
+    const confidence=confidenceForPrediction(statistical);
+    const researchStatus=researchAttempted
+      ? researchVerdictStatus()
+      : {
+          label:"Deep Research",
+          message:!hasDate
+            ? "Skipped because the match date is missing."
+            : "Skipped because the device is offline.",
+          ok:false
+        };
+
+    const aiSuccessCount=providerStatuses.filter(item=>item.ok).length;
+
+    let overallStatus="Combined verdict generated using the statistical model and available AI results.";
+
+    if(aiSuccessCount===0){
+      overallStatus="Statistical baseline only — AI unavailable. The verdict uses the statistical model because no AI provider supplied a usable response.";
+    }else if(aiSuccessCount===1){
+      overallStatus="Combined verdict uses the statistical model and one responding AI provider. The other AI provider was unavailable or returned no usable prediction.";
+    }else{
+      overallStatus="Combined verdict uses the statistical model and both responding AI providers.";
+    }
+
+    const statusHTML=providerStatuses.map(item=>`
+      <div class="verdict-status ${item.ok?"ok":"bad"}">
+        <strong>${safe(item.name)}:</strong>
+        <span class="${item.ok?"success":"error"}">${item.ok?"Available":"Unavailable"}</span>
+        <br>${safe(item.message)}
+      </div>
+    `).join("");
+
+    const researchHTML=`
+      <div class="verdict-status ${researchStatus.ok?"ok":"wait"}">
+        <strong>${safe(researchStatus.label)}:</strong>
+        ${safe(researchStatus.message)}
+      </div>`;
+
+    const agreementNote=aiSuccessCount===0
+      ? "No AI agreement is available. Only the statistical model contributed prediction values."
+      : "Agreement counts include only systems that actually returned a value for each market. Deep Research does not vote on predictions.";
+
+    $("finalVerdictResults").innerHTML=`
+      <p><strong>${safe(home)} vs ${safe(away)}</strong></p>
+      <p class="muted">${safe($("competition").value.trim() || "Football")} · ${safe($("kickoff").value ? dateText($("kickoff").value) : "Date not supplied")}</p>
+
+      <div class="verdict-status ${aiSuccessCount>0?"ok":"wait"}">
+        <strong>Overall status</strong>
+        <p>${safe(overallStatus)}</p>
+      </div>
+
+      <div class="metric confidence-card">
+        <small>Statistical confidence · ${safe(confidence.outcome)}</small>
+        <strong>${confidence.percent}%</strong>
+        <div class="confidence-bar">
+          <div class="confidence-fill" style="width:${confidence.percent}%"></div>
+        </div>
+        <p>${safe(confidence.rating)} statistical rating</p>
+        <small>This confidence comes from the statistical model only. AI agreement is displayed separately.</small>
+      </div>
+
+      <h3>Final combined selections</h3>
+      ${verdictMarketHTML("Correct score",marketResults.score)}
+      ${verdictMarketHTML("Match outcome",marketResults.outcome)}
+      ${verdictMarketHTML("Double chance",marketResults.doubleChance)}
+      ${verdictMarketHTML("Over/Under 2.5",marketResults.goals)}
+      ${verdictMarketHTML("Both teams to score",marketResults.btts)}
+
+      <div class="verdict-status wait">
+        <strong>System agreement</strong>
+        <p>${safe(agreementNote)}</p>
+        <p>Statistical data used: Home ${statistical.model.homeGamesUsed} recent matches; Away ${statistical.model.awayGamesUsed} recent matches.</p>
+      </div>
+
+      <h3>Provider results</h3>
+      ${statusHTML}
+      ${researchHTML}
+
+      <p class="notice">The final selections are estimates, not guarantees. Statistical confidence is not the same as the chance of winning a bet. Check the bookmaker's markets and odds before making any decision.</p>
+
+      ${slipAddButtons(verdict)}
+    `;
+
+    $("finalVerdictBox").classList.remove("hidden");
+
+    $("analysisStatus").textContent=
+      "Final Verdict generated. Saving one combined prediction to your history...";
+
+    await savePrediction(verdict,"Browndy Final Verdict");
+
+    $("analysisStatus").textContent=
+      "Final Verdict completed. One combined verdict has been saved to your prediction history.";
+
+  }catch(error){
+    $("analysisStatus").textContent=
+      error.message || "Final Verdict could not be completed.";
+
+    $("finalVerdictResults").innerHTML+=`
+      <div class="verdict-status bad">
+        <strong>Final Verdict warning</strong>
+        <p>${safe(error.message || "An unexpected error occurred.")}</p>
+        <p>The app has not invented missing provider results.</p>
+      </div>`;
+
+  }finally{
+    finalVerdictRunning=false;
+    $("finalVerdict").disabled=false;
+    $("runAI").disabled=false;
+    $("deepResearch").disabled=false;
+  }
+}
+
+$("finalVerdict").addEventListener("click",generateFinalVerdict);
+
+/* =========================
+   HISTORY AND RESULT TRACKING
+   ========================= */
 
 function grade(item){
   if(!item.actual) return null;
@@ -2372,9 +2746,7 @@ function grade(item){
   const home=Number(item.actual.home);
   const away=Number(item.actual.away);
 
-  if(!Number.isFinite(home) || !Number.isFinite(away)){
-    return null;
-  }
+  if(!Number.isFinite(home) || !Number.isFinite(away)) return null;
 
   const total=home+away;
   const actualOutcome=
@@ -2383,13 +2755,8 @@ function grade(item){
 
   const result={};
 
-  if(item.score){
-    result.score=item.score===`${home}-${away}`;
-  }
-
-  if(item.outcome){
-    result.outcome=item.outcome===actualOutcome;
-  }
+  if(item.score) result.score=item.score===`${home}-${away}`;
+  if(item.outcome) result.outcome=item.outcome===actualOutcome;
 
   if(item.doubleChance){
     result.doubleChance=
@@ -2399,13 +2766,11 @@ function grade(item){
   }
 
   if(item.btts){
-    result.btts=
-      (home>0 && away>0 ? "Yes":"No")===item.btts;
+    result.btts=(home>0 && away>0 ? "Yes":"No")===item.btts;
   }
 
   if(item.goals){
-    result.goals=
-      (total>=3 ? "Over 2.5":"Under 2.5")===item.goals;
+    result.goals=(total>=3 ? "Over 2.5":"Under 2.5")===item.goals;
   }
 
   return result;
@@ -2450,31 +2815,16 @@ function renderHistory(){
         let marketHTML="";
 
         if(result){
-          if(result.score!==undefined){
-            marketHTML+=marketLine("Correct score",item.score,result.score);
-          }
-
-          if(result.outcome!==undefined){
-            marketHTML+=marketLine("Match outcome",item.outcome,result.outcome);
-          }
-
-          if(result.doubleChance!==undefined){
-            marketHTML+=marketLine("Double chance",item.doubleChance,result.doubleChance);
-          }
-
-          if(result.btts!==undefined){
-            marketHTML+=marketLine("BTTS",item.btts,result.btts);
-          }
-
-          if(result.goals!==undefined){
-            marketHTML+=marketLine("Goals market",item.goals,result.goals);
-          }
+          if(result.score!==undefined) marketHTML+=marketLine("Correct score",item.score,result.score);
+          if(result.outcome!==undefined) marketHTML+=marketLine("Match outcome",item.outcome,result.outcome);
+          if(result.doubleChance!==undefined) marketHTML+=marketLine("Double chance",item.doubleChance,result.doubleChance);
+          if(result.btts!==undefined) marketHTML+=marketLine("BTTS",item.btts,result.btts);
+          if(result.goals!==undefined) marketHTML+=marketLine("Goals market",item.goals,result.goals);
         }
 
-        const resultLabel=
-          item.resultSource==="official"
-            ? "Official result"
-            : "Manually entered result";
+        const resultLabel=item.resultSource==="official"
+          ? "Official result"
+          : "Manually entered result";
 
         return `
           <div class="history-card" data-history="${safe(item.id)}">
@@ -2505,27 +2855,21 @@ $("historyList").addEventListener("click",event=>{
 
   const card=button.closest("[data-history]");
   const id=card?.dataset.history;
-
   if(!id) return;
 
   const history=getHistory();
   const index=history.findIndex(item=>item.id===id);
-
   if(index<0) return;
 
   if(button.dataset.action==="delete"){
     if(!confirm("Delete this prediction?")) return;
-
     history.splice(index,1);
     saveHistory(history);
     renderHistory();
   }
 
   if(button.dataset.action==="result"){
-    const entered=prompt(
-      "Enter the final score, for example 2-1:"
-    );
-
+    const entered=prompt("Enter the final score, for example 2-1:");
     if(entered===null) return;
 
     const score=parseScore(entered);
@@ -2549,11 +2893,7 @@ $("historyList").addEventListener("click",event=>{
 $("clearHistory").addEventListener("click",()=>{
   if(!premiumAccessGranted) return;
 
-  if(!confirm(
-    "Clear all saved predictions and results from this device?"
-  )){
-    return;
-  }
+  if(!confirm("Clear all saved predictions and results from this device?")) return;
 
   saveHistory([]);
   renderHistory();
@@ -2562,6 +2902,10 @@ $("clearHistory").addEventListener("click",()=>{
 $("reload").addEventListener("click",()=>{
   if(premiumAccessGranted) loadMatches();
 });
+
+/* =========================
+   TABS AND ACCOUNT ACCESS
+   ========================= */
 
 document.querySelectorAll("[data-tab]").forEach(button=>{
   button.addEventListener("click",()=>{
@@ -2577,9 +2921,7 @@ document.querySelectorAll("[data-tab]").forEach(button=>{
       page.classList.toggle("hidden",page.id!==selected);
     });
 
-    if(selected==="betslip"){
-      renderBetSlip();
-    }
+    if(selected==="betslip") renderBetSlip();
   });
 });
 
@@ -2587,12 +2929,8 @@ function startPremiumApp(){
   if(!premiumAccessGranted || appStarted) return;
 
   appStarted=true;
-
-  $("feedStatus").textContent=
-    "Your subscription is active. Loading fixtures...";
-
-  $("analysisStatus").textContent=
-    "Your Premium account is active.";
+  $("feedStatus").textContent="Your subscription is active. Loading fixtures...";
+  $("analysisStatus").textContent="Your Premium account is active.";
 
   renderHistory();
   renderBetSlip();
@@ -2601,7 +2939,6 @@ function startPremiumApp(){
 
 window.addEventListener("browndy:access-changed",event=>{
   const active=event.detail?.active===true;
-
   premiumAccessGranted=active;
 
   if(active){
@@ -2611,13 +2948,11 @@ window.addEventListener("browndy:access-changed",event=>{
     matches=[];
     recentMatches=[];
     selectedMatch=null;
+    invalidateAnalysisResults();
     resetResearch();
 
-    $("feedStatus").textContent=
-      "Waiting for account approval...";
-
-    $("analysisStatus").textContent=
-      "Your account must be approved before using predictions.";
+    $("feedStatus").textContent="Waiting for account approval...";
+    $("analysisStatus").textContent="Your account must be approved before using predictions.";
   }
 });
 
@@ -2628,13 +2963,9 @@ if(document.documentElement.dataset.premiumActive==="true"){
 
 $("openAccountFromPremium").addEventListener("click",()=>{
   const accountButton=document.getElementById("bpAccountButton");
-
-  if(accountButton){
-    accountButton.click();
-  }
+  if(accountButton) accountButton.click();
 });
 
-/* Show the saved Bet Slip count, even before Premium is opened. */
 renderBetSlip();
 </script>
 
@@ -2649,24 +2980,15 @@ $("shareAppBtn").addEventListener("click",async()=>{
   try{
     if(navigator.share){
       await navigator.share(shareData);
-
     }else if(navigator.clipboard && window.isSecureContext){
       await navigator.clipboard.writeText(shareData.url);
       alert("App link copied! You can now share it with your friends.");
-
     }else{
-      window.prompt(
-        "Copy this link and share Browndy Predicts:",
-        shareData.url
-      );
+      window.prompt("Copy this link and share Browndy Predicts:",shareData.url);
     }
-
   }catch(error){
     if(error.name!=="AbortError"){
-      window.prompt(
-        "Copy this link and share Browndy Predicts:",
-        shareData.url
-      );
+      window.prompt("Copy this link and share Browndy Predicts:",shareData.url);
     }
   }
 });
