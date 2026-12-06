@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -161,9 +162,7 @@ input:focus,select:focus{outline:2px solid var(--accent);border-color:var(--acce
 .research-section p{font-size:13px;margin:6px 0}
 .research-section pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#c1d6e9;background:#061321;padding:10px;border-radius:8px;max-height:260px;overflow:auto}
 .research-status{font-size:13px;color:var(--muted)}
-.bet-slip-actions{
-  display:flex;gap:9px;flex-wrap:wrap;margin-top:15px
-}
+.bet-slip-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
 .bet-slip-item{
   background:#091e32;border:1px solid var(--line);
   border-radius:13px;padding:13px;margin:10px 0;overflow-wrap:anywhere
@@ -174,9 +173,7 @@ input:focus,select:focus{outline:2px solid var(--accent);border-color:var(--acce
   grid-column:1/-1;padding:13px;background:#102c48;
   border:1px solid #3475ad;border-radius:13px;margin-top:8px
 }
-.slip-add-area button{
-  margin:6px 5px 0 0;padding:9px 11px;font-size:12px
-}
+.slip-add-area button{margin:6px 5px 0 0;padding:9px 11px;font-size:12px}
 .slip-add-area p{font-size:12px}
 footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-size:12px;text-align:center}
 @media(min-width:760px){
@@ -509,8 +506,6 @@ function slipAddButtons(prediction){
 
   if(!markets.length) return "";
 
-  /* Store the exact teams and match details on each button.
-     This prevents a later form change from changing the selection's match. */
   const context={
     home:prediction.home || $("home").value.trim(),
     away:prediction.away || $("away").value.trim(),
@@ -629,6 +624,8 @@ document.addEventListener("click",event=>{
   const removeButton=event.target.closest("[data-slip-remove]");
 
   if(removeButton){
+    if(!premiumAccessGranted) return;
+
     const updated=getBetSlip().filter(item=>
       item.id!==removeButton.dataset.slipRemove
     );
@@ -869,17 +866,108 @@ function renderFixtureLists(){
 
 $("matchSearch").addEventListener("input",renderFixtureLists);
 
+/* =========================
+   AUTOMATIC OFFICIAL RESULTS
+   ========================= */
+
+function syncOfficialResults(){
+  const history=getHistory();
+  let changed=false;
+
+  function dateKey(value){
+    if(!value) return "";
+
+    const direct=String(value).match(/^(\d{4}-\d{2}-\d{2})/);
+    if(direct) return direct[1];
+
+    const date=new Date(value);
+    if(Number.isNaN(date.getTime())) return "";
+    return date.toISOString().slice(0,10);
+  }
+
+  function fixtureId(match){
+    return String(
+      match?.id ??
+      match?.fixture?.id ??
+      match?.fixture_id ??
+      ""
+    );
+  }
+
+  for(const prediction of history){
+    // Never replace a result already entered manually or matched officially.
+    if(prediction.actual) continue;
+
+    const savedId=String(prediction.matchId || "");
+    let officialMatch=null;
+
+    // First try the exact fixture ID.
+    if(savedId){
+      officialMatch=recentMatches.find(match=>
+        fixtureId(match)===savedId &&
+        isCompletedMatch(match)
+      );
+    }
+
+    // If there is no exact ID match, require both team names and the date.
+    if(!officialMatch){
+      const predictionDate=dateKey(prediction.kickoff);
+
+      if(predictionDate){
+        officialMatch=recentMatches.find(match=>{
+          if(!isCompletedMatch(match)) return false;
+
+          const sameTeams=
+            sameTeamName(prediction.home,teamName(match.homeTeam)) &&
+            sameTeamName(prediction.away,teamName(match.awayTeam));
+
+          if(!sameTeams) return false;
+
+          const officialDate=dateKey(match.utcDate || match.date);
+          return officialDate && predictionDate===officialDate;
+        });
+      }
+    }
+
+    if(!officialMatch) continue;
+
+    const score=matchScore(officialMatch);
+    if(!score) continue;
+
+    prediction.actual={
+      home:score.home,
+      away:score.away
+    };
+    prediction.resultSource="official";
+    prediction.resultUpdatedAt=new Date().toISOString();
+    changed=true;
+  }
+
+  if(changed) saveHistory(history);
+  return changed;
+}
+
 async function loadMatches(){
   if(!premiumAccessGranted) return;
+
   $("feedStatus").textContent="Loading fixtures...";
   $("reload").disabled=true;
 
   try{
-    const response=await fetch(API,{headers:authHeaders(),cache:"no-store"});
+    const response=await fetch(API,{
+      headers:authHeaders(),
+      cache:"no-store"
+    });
+
     const data=await response.json().catch(()=>({}));
 
-    if(!response.ok) throw new Error(data.error || `Unable to load fixtures (${response.status}).`);
-    if(data.success===false && data.error) throw new Error(data.error);
+    if(!response.ok){
+      throw new Error(data.error || `Unable to load fixtures (${response.status}).`);
+    }
+
+    if(data.success===false && data.error){
+      throw new Error(data.error);
+    }
 
     const incomingMatches=Array.isArray(data.matches) ? data.matches :
       Array.isArray(data.upcoming) ? data.upcoming : [];
@@ -888,15 +976,18 @@ async function loadMatches(){
       Array.isArray(data.recent) ? data.recent : [];
 
     matches=incomingMatches.filter(match=>!isCompletedMatch(match));
+
     recentMatches=[
       ...incomingRecent,
       ...incomingMatches.filter(isCompletedMatch)
     ];
 
     const seen=new Set();
+
     recentMatches=recentMatches.filter(match=>{
       const key=match.id!=null ? String(match.id) :
         `${teamName(match.homeTeam)}-${teamName(match.awayTeam)}-${match.utcDate || match.date}`;
+
       if(seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -904,31 +995,56 @@ async function loadMatches(){
 
     renderFixtureLists();
     saveFixturesCache();
-    $("feedStatus").textContent=`${matches.length} upcoming fixtures and ${recentMatches.length} finished results loaded.`;
 
-    if(data.upcomingError) $("feedStatus").textContent+=` Some fixture requests failed: ${data.upcomingError}`;
+    $("feedStatus").textContent=
+      `${matches.length} upcoming fixtures and ${recentMatches.length} finished results loaded.`;
 
+    if(data.upcomingError){
+      $("feedStatus").textContent+=` Some fixture requests failed: ${data.upcomingError}`;
+    }
+
+    // This function is defined above and cannot cause a missing-function error.
     syncOfficialResults();
     renderHistory();
 
-    const automaticCount=getHistory().filter(item=>item.resultSource==="official" && item.actual).length;
-    if(automaticCount) $("feedStatus").textContent+=` Official results checked. ${automaticCount} saved prediction(s) matched.`;
+    const automaticCount=getHistory().filter(item=>
+      item.resultSource==="official" && item.actual
+    ).length;
+
+    if(automaticCount){
+      $("feedStatus").textContent+=
+        ` Official results checked. ${automaticCount} saved prediction(s) matched.`;
+    }
 
   }catch(error){
     console.warn("Online fixture loading failed:",error);
+
     const cached=loadFixturesCache();
 
     if(cached){
       renderFixtureLists();
-      const savedDate=cached.savedAt ? dateText(cached.savedAt) : "previously";
-      $("feedStatus").innerHTML=`<span class="offline-label">OFFLINE MODE</span> · Showing saved fixtures from ${safe(savedDate)}.`;
+
+      const savedDate=cached.savedAt
+        ? dateText(cached.savedAt)
+        : "previously";
+
+      $("feedStatus").innerHTML=
+        `<span class="offline-label">OFFLINE MODE</span> · Showing saved fixtures from ${safe(savedDate)}.`;
+
+      // Also check saved results against the cached finished matches.
+      syncOfficialResults();
+
     }else{
-      $("feedStatus").innerHTML="<span class='offline-label'>OFFLINE MODE</span> · No saved fixtures yet. Connect to the internet and load matches once.";
+      $("feedStatus").innerHTML=
+        "<span class='offline-label'>OFFLINE MODE</span> · No saved fixtures yet. Connect to the internet and load matches once.";
+
       matches=[];
       recentMatches=[];
       renderFixtureLists();
     }
+
     renderHistory();
+
   }finally{
     $("reload").disabled=false;
   }
@@ -936,11 +1052,14 @@ async function loadMatches(){
 
 window.addEventListener("offline",()=>{
   if(!premiumAccessGranted) return;
-  $("feedStatus").innerHTML="<span class='offline-label'>OFFLINE MODE</span> · Your saved fixtures and device history remain available.";
+
+  $("feedStatus").innerHTML=
+    "<span class='offline-label'>OFFLINE MODE</span> · Your saved fixtures and device history remain available.";
 });
 
 window.addEventListener("online",()=>{
   if(!premiumAccessGranted) return;
+
   $("feedStatus").textContent="Internet connection restored. Updating fixtures...";
   loadMatches();
 });
@@ -963,12 +1082,14 @@ document.addEventListener("click",event=>{
   const isRecent=card.dataset.recent==="true";
   const source=isRecent ? recentMatches : matches;
   const match=source[index];
+
   if(!match) return;
 
   $("home").value=teamName(match.homeTeam);
   $("away").value=teamName(match.awayTeam);
   $("competition").value=competitionName(match);
   $("kickoff").value=dateInputValue(match.utcDate || match.date);
+
   selectedMatch=isRecent ? null : match;
   resetResearch();
 
@@ -979,18 +1100,38 @@ document.addEventListener("click",event=>{
   document.querySelectorAll("[data-tab]").forEach(tab=>{
     tab.classList.toggle("active",tab.dataset.tab==="matches");
   });
+
   document.querySelectorAll(".tabpage").forEach(page=>{
     page.classList.toggle("hidden",page.id!=="matches");
   });
+
   $("home").focus();
 });
 
+/* Clear the selected fixture if ANY of its details are changed. */
 ["home","away","competition","kickoff"].forEach(id=>{
   $(id).addEventListener("input",()=>{
     if(!selectedMatch) return;
-    const same=sameTeamName($("home").value,teamName(selectedMatch.homeTeam)) &&
-      sameTeamName($("away").value,teamName(selectedMatch.awayTeam));
-    if(!same){
+
+    const sameHome=sameTeamName(
+      $("home").value,
+      teamName(selectedMatch.homeTeam)
+    );
+
+    const sameAway=sameTeamName(
+      $("away").value,
+      teamName(selectedMatch.awayTeam)
+    );
+
+    const sameCompetition=
+      $("competition").value.trim()===competitionName(selectedMatch);
+
+    const sameKickoff=
+      $("kickoff").value===dateInputValue(
+        selectedMatch.utcDate || selectedMatch.date
+      );
+
+    if(!sameHome || !sameAway || !sameCompetition || !sameKickoff){
       clearSelectedMatch();
       resetResearch();
     }
@@ -1000,6 +1141,7 @@ document.addEventListener("click",event=>{
 function completedMatches(team){
   return recentMatches.filter(match=>{
     const score=matchScore(match);
+
     return score && (
       sameTeamName(teamName(match.homeTeam),team) ||
       sameTeamName(teamName(match.awayTeam),team)
@@ -1009,7 +1151,9 @@ function completedMatches(team){
 
 function poisson(lambda,k){
   let factorial=1;
+
   for(let i=1;i<=k;i++) factorial*=i;
+
   return Math.exp(-lambda)*Math.pow(lambda,k)/factorial;
 }
 
@@ -1020,13 +1164,17 @@ function teamRates(team){
   games.forEach(match=>{
     const score=matchScore(match);
     if(!score) return;
+
     const isHome=sameTeamName(teamName(match.homeTeam),team);
+
     scored+=isHome ? score.home : score.away;
     conceded+=isHome ? score.away : score.home;
     count++;
   });
 
-  if(!count) return {attack:1.35,defence:1.1,gamesUsed:0};
+  if(!count){
+    return {attack:1.35,defence:1.1,gamesUsed:0};
+  }
 
   return {
     attack:Math.max(0.3,scored/count),
@@ -1038,6 +1186,7 @@ function teamRates(team){
 function buildModel(home,away){
   const h=teamRates(home);
   const a=teamRates(away);
+
   return {
     homeGoals:Math.max(0.3,(h.attack+a.defence)/2),
     awayGoals:Math.max(0.3,(a.attack+h.defence)/2),
@@ -1048,12 +1197,15 @@ function buildModel(home,away){
 
 function makePrediction(home,away){
   const model=buildModel(home,away);
+
   let bestScore={home:0,away:0,probability:0};
   let homeWin=0,draw=0,awayWin=0,over25=0,btts=0,totalProbability=0;
 
   for(let h=0;h<=8;h++){
     for(let a=0;a<=8;a++){
-      const probability=poisson(model.homeGoals,h)*poisson(model.awayGoals,a);
+      const probability=
+        poisson(model.homeGoals,h)*poisson(model.awayGoals,a);
+
       totalProbability+=probability;
 
       if(probability>bestScore.probability){
@@ -1077,11 +1229,13 @@ function makePrediction(home,away){
     btts/=totalProbability;
   }
 
-  const outcome=homeWin>=draw && homeWin>=awayWin ? "Home win" :
+  const outcome=
+    homeWin>=draw && homeWin>=awayWin ? "Home win" :
     awayWin>=draw && awayWin>=homeWin ? "Away win" : "Draw";
 
   return {
-    home,away,
+    home,
+    away,
     score:`${bestScore.home}-${bestScore.away}`,
     outcome,
     doubleChance:homeWin>=awayWin ? "1X":"X2",
@@ -1123,11 +1277,15 @@ function showPrediction(prediction){
     <p class="notice">Recent matches used: Home ${prediction.model.homeGamesUsed}, Away ${prediction.model.awayGamesUsed}. ${enoughData?"The rating uses the available recent results.":"There is limited recent data. Treat this rating as a rough baseline estimate."} Predictions are estimates, not guarantees.</p>
     ${slipAddButtons(prediction)}
   `;
+
   $("prediction").classList.remove("hidden");
 }
 
 function recentDataForTeams(home,away){
-  return {home:completedMatches(home),away:completedMatches(away)};
+  return {
+    home:completedMatches(home),
+    away:completedMatches(away)
+  };
 }
 
 function parseScore(value){
@@ -1137,9 +1295,11 @@ function parseScore(value){
 
 function normalizeOutcome(value){
   const text=String(value || "").toLowerCase();
+
   if(text.includes("home")) return "Home win";
   if(text.includes("away")) return "Away win";
   if(text.includes("draw")) return "Draw";
+
   return "";
 }
 
@@ -1150,23 +1310,33 @@ function normalizeDouble(value){
 
 function normalizeGoals(value){
   const text=String(value || "").toLowerCase();
+
   if(text.includes("over")) return "Over 2.5";
   if(text.includes("under")) return "Under 2.5";
+
   return "";
 }
 
 function normalizeBtts(value){
   const text=String(value || "").toLowerCase();
+
   if(text.includes("yes")) return "Yes";
   if(text.includes("no")) return "No";
+
   return "";
 }
 
 function extractPrediction(data){
   if(typeof data==="string"){
-    try{data=JSON.parse(data);}catch{return {raw:data};}
+    try{
+      data=JSON.parse(data);
+    }catch{
+      return {raw:data};
+    }
   }
+
   const result=data?.prediction || data?.result || data || {};
+
   return {
     score:parseScore(result.score || result.correctScore),
     outcome:normalizeOutcome(result.outcome || result.matchWinner),
@@ -1179,8 +1349,13 @@ function extractPrediction(data){
 
 function majority(values){
   const counts={};
-  values.filter(Boolean).forEach(value=>{counts[value]=(counts[value] || 0)+1;});
-  return Object.entries(counts).sort((a,b)=>b[1]-a[1])[0]?.[0] || "";
+
+  values.filter(Boolean).forEach(value=>{
+    counts[value]=(counts[value] || 0)+1;
+  });
+
+  return Object.entries(counts)
+    .sort((a,b)=>b[1]-a[1])[0]?.[0] || "";
 }
 
 function consensusPrediction(results){
@@ -1196,12 +1371,28 @@ function consensusPrediction(results){
 async function callAI(provider,home,away,competition){
   const response=await fetch(provider.url,{
     method:"POST",
-    headers:{"Content-Type":"application/json",...authHeaders()},
-    body:JSON.stringify({home,away,competition,recentData:recentDataForTeams(home,away)})
+    headers:{
+      "Content-Type":"application/json",
+      ...authHeaders()
+    },
+    body:JSON.stringify({
+      home,
+      away,
+      competition,
+      recentData:recentDataForTeams(home,away)
+    })
   });
+
   const data=await response.json().catch(()=>({}));
-  if(!response.ok) throw new Error(data.error || `${provider.name} request failed (${response.status}).`);
-  return {provider:provider.name,...extractPrediction(data)};
+
+  if(!response.ok){
+    throw new Error(data.error || `${provider.name} request failed (${response.status}).`);
+  }
+
+  return {
+    provider:provider.name,
+    ...extractPrediction(data)
+  };
 }
 
 /* =========================
@@ -1211,14 +1402,19 @@ async function callAI(provider,home,away,competition){
 function researchDateValue(){
   const value=$("kickoff").value.trim();
   if(!value) return "";
+
   const date=new Date(value);
   if(Number.isNaN(date.getTime())) return "";
+
   return value.slice(0,10);
 }
 
 function researchObjectText(value){
-  try{return JSON.stringify(value,null,2);}
-  catch{return String(value);}
+  try{
+    return JSON.stringify(value,null,2);
+  }catch{
+    return String(value);
+  }
 }
 
 function readResearchCache(){
@@ -1245,9 +1441,13 @@ function researchCacheKey(fixtureId,section){
 function getCachedResearch(fixtureId,section){
   const cache=readResearchCache();
   const entry=cache[researchCacheKey(fixtureId,section)];
-  if(!entry || !entry.savedAt || !Number.isFinite(entry.savedAt)) return null;
+
+  if(!entry || !entry.savedAt || !Number.isFinite(entry.savedAt)){
+    return null;
+  }
 
   const ttl=RESEARCH_CACHE_TTL[section] || 0;
+
   if(Date.now()-entry.savedAt>ttl) return null;
 
   return entry.data || null;
@@ -1255,16 +1455,21 @@ function getCachedResearch(fixtureId,section){
 
 function saveCachedResearch(fixtureId,section,data){
   const cache=readResearchCache();
+
   cache[researchCacheKey(fixtureId,section)]={
     savedAt:Date.now(),
     data
   };
 
   const now=Date.now();
+
   for(const [key,entry] of Object.entries(cache)){
     const sectionName=key.split(":").pop();
     const ttl=RESEARCH_CACHE_TTL[sectionName] || 0;
-    if(!entry?.savedAt || now-entry.savedAt>ttl) delete cache[key];
+
+    if(!entry?.savedAt || now-entry.savedAt>ttl){
+      delete cache[key];
+    }
   }
 
   writeResearchCache(cache);
@@ -1289,6 +1494,7 @@ function historicalFormSummary(home,away){
       goalsAgainst+=conceded;
 
       let outcome="D";
+
       if(scored>conceded){
         wins++;
         outcome="W";
@@ -1315,8 +1521,12 @@ function historicalFormSummary(home,away){
       losses,
       goalsFor,
       goalsAgainst,
-      averageScored:records.length ? (goalsFor/records.length).toFixed(2) : "Unavailable",
-      averageConceded:records.length ? (goalsAgainst/records.length).toFixed(2) : "Unavailable",
+      averageScored:records.length
+        ? (goalsFor/records.length).toFixed(2)
+        : "Unavailable",
+      averageConceded:records.length
+        ? (goalsAgainst/records.length).toFixed(2)
+        : "Unavailable",
       records
     };
   });
@@ -1337,7 +1547,9 @@ function renderHistoricalForm(home,away){
         <p>Average goals conceded: ${safe(item.averageConceded)}</p>
         <p>Recent results: ${
           item.records.length
-            ? item.records.map(game=>`${safe(game.outcome)} (${safe(game.score)} vs ${safe(game.opponent)})`).join(" · ")
+            ? item.records.map(game=>
+                `${safe(game.outcome)} (${safe(game.score)} vs ${safe(game.opponent)})`
+              ).join(" · ")
             : "No recent completed results were supplied."
         }</p>
       `).join("<hr>")}
@@ -1372,7 +1584,9 @@ function researchSectionSummary(section,items){
   if(section==="statistics"){
     return items.map(teamData=>{
       const team=teamData.team?.name || "Team";
-      const stats=Array.isArray(teamData.statistics) ? teamData.statistics : [];
+      const stats=Array.isArray(teamData.statistics)
+        ? teamData.statistics
+        : [];
 
       return `
         <p><strong>${safe(team)}</strong></p>
@@ -1428,18 +1642,26 @@ function researchSectionSummary(section,items){
 
   if(section==="lineups"){
     return items.map(lineup=>{
-      const players=Array.isArray(lineup.startXI) ? lineup.startXI : [];
-      const substitutes=Array.isArray(lineup.substitutes) ? lineup.substitutes : [];
+      const players=Array.isArray(lineup.startXI)
+        ? lineup.startXI
+        : [];
+      const substitutes=Array.isArray(lineup.substitutes)
+        ? lineup.substitutes
+        : [];
 
       return `
         <p><strong>${safe(lineup.team?.name || "Team")}</strong></p>
         <p>Formation: ${safe(lineup.formation || "Unavailable")}</p>
         <p>Coach: ${safe(lineup.coach?.name || "Unavailable")}</p>
         <p>Starting players: ${
-          players.map(player=>safe(player.player?.name || player.name || "Unknown")).join(", ") || "Unavailable"
+          players.map(player=>
+            safe(player.player?.name || player.name || "Unknown")
+          ).join(", ") || "Unavailable"
         }</p>
         <p>Substitutes: ${
-          substitutes.map(player=>safe(player.player?.name || player.name || "Unknown")).join(", ") || "Unavailable"
+          substitutes.map(player=>
+            safe(player.player?.name || player.name || "Unknown")
+          ).join(", ") || "Unavailable"
         }</p>`;
     }).join("");
   }
@@ -1492,15 +1714,25 @@ function wait(milliseconds){
 
 function getRetrySeconds(response,data){
   const bodyValue=Number(data?.retryAfter);
-  if(Number.isFinite(bodyValue) && bodyValue>0) return Math.ceil(bodyValue);
+
+  if(Number.isFinite(bodyValue) && bodyValue>0){
+    return Math.ceil(bodyValue);
+  }
 
   const header=response.headers.get("Retry-After");
+
   if(header){
     const seconds=Number(header);
-    if(Number.isFinite(seconds) && seconds>0) return Math.ceil(seconds);
+
+    if(Number.isFinite(seconds) && seconds>0){
+      return Math.ceil(seconds);
+    }
 
     const date=Date.parse(header);
-    if(Number.isFinite(date)) return Math.max(1,Math.ceil((date-Date.now())/1000));
+
+    if(Number.isFinite(date)){
+      return Math.max(1,Math.ceil((date-Date.now())/1000));
+    }
   }
 
   return 0;
@@ -1511,8 +1743,10 @@ async function researchRequest(url){
 
   if(lastResearchRequestAt && elapsed<RESEARCH_REQUEST_GAP){
     const remaining=RESEARCH_REQUEST_GAP-elapsed;
+
     $("researchStatus").textContent=
       `Waiting ${Math.ceil(remaining/1000)} seconds before the next API request...`;
+
     await wait(remaining);
   }
 
@@ -1543,6 +1777,7 @@ async function researchRequest(url){
 
   if(response.status===429 || data.rateLimit===true){
     const retryAfter=getRetrySeconds(response,data);
+
     const message=retryAfter
       ? `Rate limit reached. Wait about ${retryAfter} seconds.`
       : "Rate limit reached. Try again later.";
@@ -1550,6 +1785,7 @@ async function researchRequest(url){
     const error=new Error(message);
     error.rateLimit=true;
     error.retryAfter=retryAfter;
+
     throw error;
   }
 
@@ -1561,8 +1797,7 @@ async function researchRequest(url){
     }else if(data.subscription_required || response.status===403){
       message="An active Premium subscription is required.";
     }else{
-      const serverMessage=
-        data.error || data.message || data.details;
+      const serverMessage=data.error || data.message || data.details;
 
       if(typeof serverMessage==="string" && serverMessage.trim()){
         message=serverMessage.trim().slice(0,600);
@@ -1572,8 +1807,9 @@ async function researchRequest(url){
     }
 
     const ray=response.headers.get("cf-ray");
+
     throw new Error(
-      `Research server error ${response.status}: ${message}` +
+      `Research server error ${response.status}: ${message}`+
       (ray ? ` | Reference: ${ray}` : "")
     );
   }
@@ -1593,6 +1829,7 @@ function normalizeFixtureId(value){
   if(value && typeof value==="object"){
     return value.id ?? value.fixture?.id ?? value.fixture_id ?? "";
   }
+
   return value ?? "";
 }
 
@@ -1606,6 +1843,7 @@ function researchItemsFromResponse(result,section){
 
   const unavailable=unavailableList.find(item=>{
     if(typeof item==="string") return item===section;
+
     return item?.section===section || item?.key===section;
   });
 
@@ -1614,12 +1852,18 @@ function researchItemsFromResponse(result,section){
   if(unavailable){
     unavailableReason=typeof unavailable==="string"
       ? "The API reported this section as unavailable."
-      : unavailable.reason || unavailable.message || unavailable.error ||
+      : unavailable.reason ||
+        unavailable.message ||
+        unavailable.error ||
         "The API reported this section as unavailable.";
   }else if(result?.unavailable===true && !items.length){
-    unavailableReason=result.message || "The research provider reported that this section is unavailable.";
+    unavailableReason=
+      result.message ||
+      "The research provider reported that this section is unavailable.";
   }else if(!items.length){
-    unavailableReason=result?.message || "No records were returned for this section.";
+    unavailableReason=
+      result?.message ||
+      "No records were returned for this section.";
   }
 
   return {items,unavailableReason};
@@ -1629,17 +1873,20 @@ async function runDeepResearch(){
   if(researchRunning) return;
 
   if(!premiumAccessGranted){
-    $("analysisStatus").textContent="An active approved Premium subscription is required.";
+    $("analysisStatus").textContent=
+      "An active approved Premium subscription is required.";
     return;
   }
 
   if(!getAuthToken()){
-    $("analysisStatus").textContent="Please log in again to use Deep Research.";
+    $("analysisStatus").textContent=
+      "Please log in again to use Deep Research.";
     return;
   }
 
   if(!navigator.onLine){
-    $("analysisStatus").textContent="Deep Research requires an internet connection.";
+    $("analysisStatus").textContent=
+      "Deep Research requires an internet connection.";
     return;
   }
 
@@ -1648,7 +1895,8 @@ async function runDeepResearch(){
   const date=researchDateValue();
 
   if(!home || !away || !date){
-    $("analysisStatus").textContent="Select a match with a date, or enter both teams and the match date.";
+    $("analysisStatus").textContent=
+      "Select a match with a date, or enter both teams and the match date.";
     return;
   }
 
@@ -1676,7 +1924,11 @@ async function runDeepResearch(){
   let cacheHits=0;
 
   try{
-    const matchUrl=new URL(RESEARCH_MATCH_API,window.location.origin);
+    const matchUrl=new URL(
+      RESEARCH_MATCH_API,
+      window.location.origin
+    );
+
     matchUrl.searchParams.set("home",home);
     matchUrl.searchParams.set("away",away);
     matchUrl.searchParams.set("date",date);
@@ -1704,10 +1956,12 @@ async function runDeepResearch(){
           unavailableReason:cached.unavailableReason || "",
           fromCache:true
         });
+
         cacheHits++;
 
         $("researchStatus").textContent=
           `Using saved ${section.label.toLowerCase()} (${index+1}/${RESEARCH_SECTIONS.length})...`;
+
         continue;
       }
 
@@ -1715,16 +1969,22 @@ async function runDeepResearch(){
         collected.push({
           key:section.key,
           items:[],
-          unavailableReason:"Internet connection was lost before this section could be requested.",
+          unavailableReason:
+            "Internet connection was lost before this section could be requested.",
           fromCache:false
         });
+
         continue;
       }
 
       $("researchStatus").textContent=
         `Requesting ${section.label} (${index+1}/${RESEARCH_SECTIONS.length}). Please wait...`;
 
-      const researchUrl=new URL(RESEARCH_API,window.location.origin);
+      const researchUrl=new URL(
+        RESEARCH_API,
+        window.location.origin
+      );
+
       researchUrl.searchParams.set("fixture",fixtureId);
       researchUrl.searchParams.set("section",section.key);
 
@@ -1757,21 +2017,28 @@ async function runDeepResearch(){
             fromCache:false
           });
 
-          for(let remaining=index+1;remaining<RESEARCH_SECTIONS.length;remaining++){
+          for(
+            let remaining=index+1;
+            remaining<RESEARCH_SECTIONS.length;
+            remaining++
+          ){
             collected.push({
               key:RESEARCH_SECTIONS[remaining].key,
               items:[],
-              unavailableReason:"Not requested because API-Football rate limiting stopped this research run.",
+              unavailableReason:
+                "Not requested because API-Football rate limiting stopped this research run.",
               fromCache:false
             });
           }
+
           break;
         }
 
         collected.push({
           key:section.key,
           items:[],
-          unavailableReason:error.message || "The research request failed.",
+          unavailableReason:
+            error.message || "The research request failed.",
           fromCache:false
         });
       }
@@ -1807,6 +2074,7 @@ async function runDeepResearch(){
 
       $("analysisStatus").textContent=
         "Rate limit reached. No more research requests were sent. Try again later; saved sections remain available.";
+
     }else{
       $("researchStatus").textContent=
         `Research finished for ${matchData.home || home} vs ${matchData.away || away}. ${summary} Fixture ID: ${fixtureId}.`;
@@ -1835,11 +2103,13 @@ $("deepResearch").addEventListener("click",runDeepResearch);
 
 async function savePrediction(prediction,type="Statistical"){
   if(!premiumAccessGranted){
-    $("analysisStatus").textContent="An active approved subscription is required.";
+    $("analysisStatus").textContent=
+      "An active approved subscription is required.";
     return;
   }
 
   const history=getHistory();
+
   const localItem={
     id:window.crypto?.randomUUID
       ? window.crypto.randomUUID()
@@ -1854,7 +2124,12 @@ async function savePrediction(prediction,type="Statistical"){
     btts:prediction.btts || "",
     type,
     actual:null,
-    matchId:selectedMatch?.id ? String(selectedMatch.id) : null,
+
+    // Accept fixture ID 0 as well as ordinary positive IDs.
+    matchId:selectedMatch?.id!=null
+      ? String(selectedMatch.id)
+      : null,
+
     competition:$("competition").value.trim() || "Football",
     kickoff:selectedMatch?.utcDate || $("kickoff").value || null,
     databaseStatus:"Device only"
@@ -1865,19 +2140,24 @@ async function savePrediction(prediction,type="Statistical"){
   renderHistory();
 
   if(!localItem.matchId){
-    $("analysisStatus").textContent="Prediction saved on this device. Select an official upcoming fixture to link it to the online tracker.";
+    $("analysisStatus").textContent=
+      "Prediction saved on this device. Select an official upcoming fixture to link it to the online tracker.";
     return;
   }
 
   if(!getAuthToken()){
-    $("analysisStatus").textContent="Please log in again to save this prediction online.";
+    $("analysisStatus").textContent=
+      "Please log in again to save this prediction online.";
     return;
   }
 
   try{
     const response=await fetch(PREDICTIONS_API,{
       method:"POST",
-      headers:{"Content-Type":"application/json",...authHeaders()},
+      headers:{
+        "Content-Type":"application/json",
+        ...authHeaders()
+      },
       body:JSON.stringify({
         match_id:localItem.matchId,
         home_team:localItem.home,
@@ -1893,13 +2173,19 @@ async function savePrediction(prediction,type="Statistical"){
     });
 
     const data=await response.json().catch(()=>({}));
-    if(!response.ok) throw new Error(data.error || `Online save failed (${response.status}).`);
+
+    if(!response.ok){
+      throw new Error(
+        data.error || `Online save failed (${response.status}).`
+      );
+    }
 
     localItem.databaseStatus="Saved to online account";
     localItem.databaseId=data.id || null;
 
     const updated=getHistory();
     const found=updated.find(item=>item.id===localItem.id);
+
     if(found){
       found.databaseStatus=localItem.databaseStatus;
       found.databaseId=localItem.databaseId;
@@ -1907,15 +2193,19 @@ async function savePrediction(prediction,type="Statistical"){
       renderHistory();
     }
 
-    $("analysisStatus").textContent="Prediction saved on this device and to your online account.";
+    $("analysisStatus").textContent=
+      "Prediction saved on this device and to your online account.";
+
   }catch(error){
-    $("analysisStatus").textContent=`Saved on this device, but online saving failed: ${error.message}`;
+    $("analysisStatus").textContent=
+      `Saved on this device, but online saving failed: ${error.message}`;
   }
 }
 
 $("analyse").addEventListener("click",async()=>{
   if(!premiumAccessGranted){
-    $("analysisStatus").textContent="Please complete your subscription and wait for admin approval.";
+    $("analysisStatus").textContent=
+      "Please complete your subscription and wait for admin approval.";
     return;
   }
 
@@ -1937,11 +2227,19 @@ $("analyse").addEventListener("click",async()=>{
   try{
     currentStatistical=makePrediction(home,away);
     showPrediction(currentStatistical);
-    $("analysisStatus").textContent="Statistical analysis completed. Saving prediction...";
-    $("dataNote").textContent="Based on available recent completed results and a statistical model. If recent data is unavailable, a baseline estimate is used.";
+
+    $("analysisStatus").textContent=
+      "Statistical analysis completed. Saving prediction...";
+
+    $("dataNote").textContent=
+      "Based on available recent completed results and a statistical model. If recent data is unavailable, a baseline estimate is used.";
+
     await savePrediction(currentStatistical,"Statistical");
+
   }catch(error){
-    $("analysisStatus").textContent=error.message || "Unable to generate prediction.";
+    $("analysisStatus").textContent=
+      error.message || "Unable to generate prediction.";
+
   }finally{
     $("analyse").disabled=false;
   }
@@ -1949,7 +2247,8 @@ $("analyse").addEventListener("click",async()=>{
 
 $("runAI").addEventListener("click",async()=>{
   if(!premiumAccessGranted){
-    $("analysisStatus").textContent="An active approved subscription is required.";
+    $("analysisStatus").textContent=
+      "An active approved subscription is required.";
     return;
   }
 
@@ -1967,19 +2266,27 @@ $("runAI").addEventListener("click",async()=>{
   }
 
   if(!getAuthToken()){
-    $("analysisStatus").textContent="Please log in before using AI analysis.";
+    $("analysisStatus").textContent=
+      "Please log in before using AI analysis.";
     return;
   }
 
   if(!navigator.onLine){
-    $("analysisStatus").textContent="AI analysis requires an internet connection.";
+    $("analysisStatus").textContent=
+      "AI analysis requires an internet connection.";
     return;
   }
 
-  if(!confirm("AI analysis uses external providers. Your API requests may consume paid credits. Continue?")) return;
+  if(!confirm(
+    "AI analysis uses external providers. Your API requests may consume paid credits. Continue?"
+  )){
+    return;
+  }
 
   $("runAI").disabled=true;
-  $("analysisStatus").textContent="Running Gemini and Groq analysis...";
+  $("analysisStatus").textContent=
+    "Running Gemini and Groq analysis...";
+
   $("geminiBox").classList.remove("hidden");
   $("geminiBox").textContent="AI analysis in progress...";
 
@@ -1987,13 +2294,21 @@ $("runAI").addEventListener("click",async()=>{
 
   try{
     const results=await Promise.allSettled(
-      AI_PROVIDERS.map(provider=>callAI(provider,home,away,competition))
+      AI_PROVIDERS.map(provider=>
+        callAI(provider,home,away,competition)
+      )
     );
 
-    currentAIResults=results.filter(result=>result.status==="fulfilled").map(result=>result.value);
+    currentAIResults=results
+      .filter(result=>result.status==="fulfilled")
+      .map(result=>result.value);
 
     if(!currentAIResults.length){
-      throw new Error(results.map(result=>result.reason?.message || "Provider error").join(" | "));
+      throw new Error(
+        results.map(result=>
+          result.reason?.message || "Provider error"
+        ).join(" | ")
+      );
     }
 
     const consensus=consensusPrediction(currentAIResults);
@@ -2026,10 +2341,12 @@ $("runAI").addEventListener("click",async()=>{
         btts:consensus.btts
       })}`;
 
-    $("analysisStatus").textContent=`${currentAIResults.length} AI provider(s) responded. Saving AI prediction...`;
+    $("analysisStatus").textContent=
+      `${currentAIResults.length} AI provider(s) responded. Saving AI prediction...`;
 
     await savePrediction({
-      home,away,
+      home,
+      away,
       score:consensus.score || "",
       outcome:consensus.outcome || "",
       doubleChance:consensus.doubleChance || "",
@@ -2038,8 +2355,12 @@ $("runAI").addEventListener("click",async()=>{
     },"AI consensus");
 
   }catch(error){
-    $("analysisStatus").textContent=error.message || "AI analysis failed.";
-    $("geminiBox").textContent=error.message || "AI providers could not respond.";
+    $("analysisStatus").textContent=
+      error.message || "AI analysis failed.";
+
+    $("geminiBox").textContent=
+      error.message || "AI providers could not respond.";
+
   }finally{
     $("runAI").disabled=false;
   }
@@ -2047,30 +2368,57 @@ $("runAI").addEventListener("click",async()=>{
 
 function grade(item){
   if(!item.actual) return null;
+
   const home=Number(item.actual.home);
   const away=Number(item.actual.away);
-  if(!Number.isFinite(home) || !Number.isFinite(away)) return null;
+
+  if(!Number.isFinite(home) || !Number.isFinite(away)){
+    return null;
+  }
 
   const total=home+away;
-  const actualOutcome=home>away ? "Home win" : home<away ? "Away win" : "Draw";
+  const actualOutcome=
+    home>away ? "Home win" :
+    home<away ? "Away win" : "Draw";
+
   const result={};
 
-  if(item.score) result.score=item.score===`${home}-${away}`;
-  if(item.outcome) result.outcome=item.outcome===actualOutcome;
+  if(item.score){
+    result.score=item.score===`${home}-${away}`;
+  }
+
+  if(item.outcome){
+    result.outcome=item.outcome===actualOutcome;
+  }
 
   if(item.doubleChance){
-    result.doubleChance=item.doubleChance==="1X" ? home>=away :
+    result.doubleChance=
+      item.doubleChance==="1X" ? home>=away :
       item.doubleChance==="X2" ? away>=home :
       item.doubleChance==="12" ? home!==away : false;
   }
 
-  if(item.btts) result.btts=(home>0 && away>0 ? "Yes":"No")===item.btts;
-  if(item.goals) result.goals=(total>=3 ? "Over 2.5":"Under 2.5")===item.goals;
+  if(item.btts){
+    result.btts=
+      (home>0 && away>0 ? "Yes":"No")===item.btts;
+  }
+
+  if(item.goals){
+    result.goals=
+      (total>=3 ? "Over 2.5":"Under 2.5")===item.goals;
+  }
+
   return result;
 }
 
 function marketLine(label,prediction,won){
-  return `<div class="market-result"><span>${safe(label)}: ${safe(prediction)}</span><strong class="${won?"market-won":"market-lost"}">${won?"WON":"LOST"}</strong></div>`;
+  return `
+    <div class="market-result">
+      <span>${safe(label)}: ${safe(prediction)}</span>
+      <strong class="${won?"market-won":"market-lost"}">
+        ${won?"WON":"LOST"}
+      </strong>
+    </div>`;
 }
 
 function renderHistory(){
@@ -2078,11 +2426,13 @@ function renderHistory(){
 
   const history=getHistory();
   const checked=history.filter(item=>item.actual);
+
   let totalMarkets=0,wonMarkets=0;
 
   checked.forEach(item=>{
     const result=grade(item);
     if(!result) return;
+
     Object.values(result).forEach(won=>{
       totalMarkets++;
       if(won) wonMarkets++;
@@ -2100,14 +2450,31 @@ function renderHistory(){
         let marketHTML="";
 
         if(result){
-          if(result.score!==undefined) marketHTML+=marketLine("Correct score",item.score,result.score);
-          if(result.outcome!==undefined) marketHTML+=marketLine("Match outcome",item.outcome,result.outcome);
-          if(result.doubleChance!==undefined) marketHTML+=marketLine("Double chance",item.doubleChance,result.doubleChance);
-          if(result.btts!==undefined) marketHTML+=marketLine("BTTS",item.btts,result.btts);
-          if(result.goals!==undefined) marketHTML+=marketLine("Goals market",item.goals,result.goals);
+          if(result.score!==undefined){
+            marketHTML+=marketLine("Correct score",item.score,result.score);
+          }
+
+          if(result.outcome!==undefined){
+            marketHTML+=marketLine("Match outcome",item.outcome,result.outcome);
+          }
+
+          if(result.doubleChance!==undefined){
+            marketHTML+=marketLine("Double chance",item.doubleChance,result.doubleChance);
+          }
+
+          if(result.btts!==undefined){
+            marketHTML+=marketLine("BTTS",item.btts,result.btts);
+          }
+
+          if(result.goals!==undefined){
+            marketHTML+=marketLine("Goals market",item.goals,result.goals);
+          }
         }
 
-        const resultLabel=item.resultSource==="official" ? "Official result" : "Manually entered result";
+        const resultLabel=
+          item.resultSource==="official"
+            ? "Official result"
+            : "Manually entered result";
 
         return `
           <div class="history-card" data-history="${safe(item.id)}">
@@ -2132,27 +2499,35 @@ function renderHistory(){
 
 $("historyList").addEventListener("click",event=>{
   if(!premiumAccessGranted) return;
+
   const button=event.target.closest("[data-action]");
   if(!button) return;
 
   const card=button.closest("[data-history]");
   const id=card?.dataset.history;
+
   if(!id) return;
 
   const history=getHistory();
   const index=history.findIndex(item=>item.id===id);
+
   if(index<0) return;
 
   if(button.dataset.action==="delete"){
     if(!confirm("Delete this prediction?")) return;
+
     history.splice(index,1);
     saveHistory(history);
     renderHistory();
   }
 
   if(button.dataset.action==="result"){
-    const entered=prompt("Enter the final score, for example 2-1:");
+    const entered=prompt(
+      "Enter the final score, for example 2-1:"
+    );
+
     if(entered===null) return;
+
     const score=parseScore(entered);
 
     if(!score){
@@ -2161,9 +2536,11 @@ $("historyList").addEventListener("click",event=>{
     }
 
     const [home,away]=score.split("-").map(Number);
+
     history[index].actual={home,away};
     history[index].resultSource="manual";
     history[index].resultUpdatedAt=new Date().toISOString();
+
     saveHistory(history);
     renderHistory();
   }
@@ -2171,7 +2548,13 @@ $("historyList").addEventListener("click",event=>{
 
 $("clearHistory").addEventListener("click",()=>{
   if(!premiumAccessGranted) return;
-  if(!confirm("Clear all saved predictions and results from this device?")) return;
+
+  if(!confirm(
+    "Clear all saved predictions and results from this device?"
+  )){
+    return;
+  }
+
   saveHistory([]);
   renderHistory();
 });
@@ -2183,6 +2566,7 @@ $("reload").addEventListener("click",()=>{
 document.querySelectorAll("[data-tab]").forEach(button=>{
   button.addEventListener("click",()=>{
     if(!premiumAccessGranted) return;
+
     const selected=button.dataset.tab;
 
     document.querySelectorAll("[data-tab]").forEach(tab=>{
@@ -2193,15 +2577,23 @@ document.querySelectorAll("[data-tab]").forEach(button=>{
       page.classList.toggle("hidden",page.id!==selected);
     });
 
-    if(selected==="betslip") renderBetSlip();
+    if(selected==="betslip"){
+      renderBetSlip();
+    }
   });
 });
 
 function startPremiumApp(){
   if(!premiumAccessGranted || appStarted) return;
+
   appStarted=true;
-  $("feedStatus").textContent="Your subscription is active. Loading fixtures...";
-  $("analysisStatus").textContent="Your Premium account is active.";
+
+  $("feedStatus").textContent=
+    "Your subscription is active. Loading fixtures...";
+
+  $("analysisStatus").textContent=
+    "Your Premium account is active.";
+
   renderHistory();
   renderBetSlip();
   loadMatches();
@@ -2209,6 +2601,7 @@ function startPremiumApp(){
 
 window.addEventListener("browndy:access-changed",event=>{
   const active=event.detail?.active===true;
+
   premiumAccessGranted=active;
 
   if(active){
@@ -2217,7 +2610,14 @@ window.addEventListener("browndy:access-changed",event=>{
     appStarted=false;
     matches=[];
     recentMatches=[];
+    selectedMatch=null;
     resetResearch();
+
+    $("feedStatus").textContent=
+      "Waiting for account approval...";
+
+    $("analysisStatus").textContent=
+      "Your account must be approved before using predictions.";
   }
 });
 
@@ -2228,7 +2628,10 @@ if(document.documentElement.dataset.premiumActive==="true"){
 
 $("openAccountFromPremium").addEventListener("click",()=>{
   const accountButton=document.getElementById("bpAccountButton");
-  if(accountButton) accountButton.click();
+
+  if(accountButton){
+    accountButton.click();
+  }
 });
 
 /* Show the saved Bet Slip count, even before Premium is opened. */
@@ -2246,15 +2649,24 @@ $("shareAppBtn").addEventListener("click",async()=>{
   try{
     if(navigator.share){
       await navigator.share(shareData);
+
     }else if(navigator.clipboard && window.isSecureContext){
       await navigator.clipboard.writeText(shareData.url);
       alert("App link copied! You can now share it with your friends.");
+
     }else{
-      window.prompt("Copy this link and share Browndy Predicts:",shareData.url);
+      window.prompt(
+        "Copy this link and share Browndy Predicts:",
+        shareData.url
+      );
     }
+
   }catch(error){
     if(error.name!=="AbortError"){
-      window.prompt("Copy this link and share Browndy Predicts:",shareData.url);
+      window.prompt(
+        "Copy this link and share Browndy Predicts:",
+        shareData.url
+      );
     }
   }
 });
