@@ -56,6 +56,68 @@
       "@id": "https://browndy-predicts.pages.dev/#organization",
       "name": "Browndy Predicts",
       "url": "https://browndy-predicts.pages.dev/"
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://browndy-predicts.pages.dev/#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What is Browndy Predicts?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Browndy Predicts is a football match analysis platform that provides fixture information, statistical predictions, correct-score estimates, BTTS and Over/Under goals analysis, and optional AI-assisted insights."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What does BTTS mean in football?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "BTTS means Both Teams To Score. BTTS Yes means each team scores at least one goal. BTTS No means at least one team does not score."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What does Over/Under 2.5 goals mean?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Over 2.5 goals means a match finishes with at least three total goals. Under 2.5 goals means the match finishes with no more than two total goals."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does Browndy Predicts generate football predictions?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Browndy Predicts uses available recent completed match results and a statistical Poisson model to estimate possible scores and match markets. Optional AI analysis and match research can provide additional information when available."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Are Browndy Predicts predictions guaranteed?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Football predictions are estimates based on available information and statistical models. They are not guaranteed results, and actual match outcomes can be different."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What is a correct-score prediction?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "A correct-score prediction estimates the exact final score of a football match, such as 2-1 or 1-0. It is an estimate, not a guaranteed result."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What is double chance in football?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Double chance combines two of the three possible match outcomes. 1X means home win or draw, X2 means away win or draw, and 12 means either team wins."
+          }
+        }
+      ]
     }
   ]
 }
@@ -226,11 +288,70 @@ input:focus,select:focus{outline:2px solid var(--accent);border-color:var(--acce
 .verdict-status.ok{border-left:3px solid var(--green)}
 .verdict-status.bad{border-left:3px solid var(--red)}
 .verdict-status.wait{border-left:3px solid var(--warn)}
+
+/* PUBLIC SEO CONTENT */
+.seo-content{
+  max-width:1050px;
+  margin:10px auto 45px;
+  padding:0 14px
+}
+.seo-panel{
+  background:linear-gradient(145deg,#122d47,#0d2238);
+  border:1px solid var(--line);
+  border-radius:18px;
+  padding:20px;
+  margin:15px 0;
+  overflow-wrap:anywhere
+}
+.seo-content h2{
+  color:#9ed2ff;
+  font-size:21px;
+  line-height:1.3;
+  margin:0 0 12px
+}
+.seo-content h3{
+  color:#d9ecff;
+  font-size:16px;
+  margin:19px 0 7px
+}
+.seo-content p{
+  color:#c1d6e9;
+  font-size:14px;
+  line-height:1.75;
+  margin:8px 0
+}
+.seo-content ul{
+  color:#c1d6e9;
+  padding-left:22px;
+  font-size:14px;
+  line-height:1.8
+}
+.seo-content a{
+  color:#8fcaff;
+  text-decoration:underline;
+  text-underline-offset:3px
+}
+.seo-faq{
+  border-top:1px solid var(--line);
+  padding:13px 0
+}
+.seo-faq:first-of-type{border-top:0}
+.seo-faq h3{margin:0 0 6px}
+.seo-faq p{margin:0}
+.seo-disclaimer{
+  border-left:3px solid var(--warn);
+  padding:10px 12px;
+  background:#142c43;
+  border-radius:7px;
+  color:#f6dfad!important;
+  font-size:12px!important
+}
 footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-size:12px;text-align:center}
 @media(min-width:760px){
   .layout{grid-template-columns:1.05fr .95fr}
   .formgrid{grid-template-columns:1fr 1fr}
   .card{padding:21px}
+  .seo-panel{padding:25px}
 }
 </style>
 </head>
@@ -403,6 +524,146 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 </div>
 </section>
 </main>
+
+<!-- PUBLIC SEO CONTENT: visible to visitors and search engines -->
+<section class="seo-content" aria-label="Football predictions guide">
+  <div class="seo-panel">
+    <h2>Football Predictions and Match Analysis</h2>
+    <p>Browndy Predicts is a football match analysis platform designed to help visitors explore fixtures, review available match information and understand possible football outcomes. The platform combines statistical estimates with optional AI-assisted insights and match research when those services are available.</p>
+    <p>Football matches can be unpredictable. Our predictions are intended as information for match analysis, not as promises of results. You can explore different football markets, including Both Teams To Score, Over/Under goals, correct scores and double chance.</p>
+  </div>
+
+  <div class="seo-panel">
+    <h2>What Does BTTS Mean in Football?</h2>
+    <p>BTTS stands for <strong>Both Teams To Score</strong>. It is a football market that considers whether both teams will score at least one goal during a match.</p>
+
+    <h3>BTTS Yes</h3>
+    <p>BTTS Yes means both teams score at least one goal. For example, a match ending 1-1, 2-1 or 2-2 would meet the BTTS Yes condition.</p>
+
+    <h3>BTTS No</h3>
+    <p>BTTS No means at least one team does not score. For example, a 0-0, 1-0 or 0-2 result would meet the BTTS No condition.</p>
+
+    <p>When analysing BTTS, useful factors can include each team's recent scoring record, goals conceded, home and away performance and the availability of reliable match data. Browndy Predicts provides a BTTS estimate as part of its statistical match analysis.</p>
+  </div>
+
+  <div class="seo-panel">
+    <h2>Over and Under Goals Predictions</h2>
+    <p>Over/Under goals markets estimate the total number of goals scored by both teams in a football match. The 2.5-goal line is a commonly used example.</p>
+
+    <h3>Over 2.5 Goals</h3>
+    <p>Over 2.5 means the match must finish with at least three total goals. Scores such as 2-1, 3-0 and 2-2 are examples of results with Over 2.5 goals.</p>
+
+    <h3>Under 2.5 Goals</h3>
+    <p>Under 2.5 means the match must finish with no more than two total goals. Scores such as 0-0, 1-0, 1-1 and 0-2 are examples of results with Under 2.5 goals.</p>
+
+    <p>Goal analysis can consider recent goals scored and conceded by both teams. Browndy Predicts uses available completed match results to estimate goal probabilities. Missing or limited data can affect the reliability of an estimate.</p>
+  </div>
+
+  <div class="seo-panel">
+    <h2>Correct Score Football Predictions</h2>
+    <p>A correct-score prediction estimates the exact final score of a football match. Examples include 1-0, 1-1, 2-1 and 0-2.</p>
+    <p>Correct-score markets are particularly difficult to predict because many different scorelines are possible. Browndy Predicts uses a statistical Poisson model to estimate possible score probabilities based on available scoring information.</p>
+    <p>The score displayed by the model is its most likely estimate within the model's calculations. It should not be treated as a certain result or as a guarantee of the actual final score.</p>
+  </div>
+
+  <div class="seo-panel">
+    <h2>Double Chance Predictions Explained</h2>
+    <p>Double chance combines two of the three basic football match outcomes: home win, draw and away win.</p>
+
+    <h3>1X — Home Win or Draw</h3>
+    <p>This selection covers a home-team victory or a draw.</p>
+
+    <h3>X2 — Away Win or Draw</h3>
+    <p>This selection covers an away-team victory or a draw.</p>
+
+    <h3>12 — Either Team to Win</h3>
+    <p>This selection covers a home-team or away-team victory. A draw is excluded.</p>
+
+    <p>These descriptions explain the market terms. They do not indicate that any particular selection is guaranteed to succeed.</p>
+  </div>
+
+  <div class="seo-panel">
+    <h2>How Browndy Predicts Analyses Football Matches</h2>
+    <p>Browndy Predicts uses a statistical approach to estimate possible football outcomes. The model reviews available recent completed match results and estimates the scoring rates of the home and away teams.</p>
+
+    <h3>1. Recent Match Results</h3>
+    <p>The model uses available completed results to estimate how frequently teams score and concede goals. The amount of usable data can differ from one team to another.</p>
+
+    <h3>2. Poisson Statistical Model</h3>
+    <p>A Poisson model is used to estimate possible goal counts for each team. The resulting score probabilities are used to estimate correct scores and selected match markets.</p>
+
+    <h3>3. Prediction Rating</h3>
+    <p>The displayed rating represents the model's estimated probability for its most likely match outcome. A rating is not a guarantee, and a high model rating does not remove the uncertainty involved in football.</p>
+
+    <h3>4. Optional AI Match Insights</h3>
+    <p>Visitors with the required account access can choose to run Gemini and Groq comparisons. These are separate AI-assisted services and may not always be available.</p>
+
+    <h3>5. Deep Match Research</h3>
+    <p>When enabled and supported by the available data provider, Deep Research can retrieve fixture information, match statistics, events, lineups and injury information. If information is unavailable, the app is designed to report that limitation rather than invent details.</p>
+
+    <p>For a detailed explanation of the app's analysis features, open the <strong>Analysis</strong> tab above.</p>
+  </div>
+
+  <div class="seo-panel">
+    <h2>Frequently Asked Questions About Football Predictions</h2>
+
+    <div class="seo-faq">
+      <h3>What is Browndy Predicts?</h3>
+      <p>Browndy Predicts is a football match analysis platform that provides fixture information, statistical predictions, correct-score estimates, BTTS and Over/Under goals analysis, and optional AI-assisted insights.</p>
+    </div>
+
+    <div class="seo-faq">
+      <h3>What does BTTS mean in football?</h3>
+      <p>BTTS means Both Teams To Score. BTTS Yes means each team scores at least one goal. BTTS No means at least one team does not score.</p>
+    </div>
+
+    <div class="seo-faq">
+      <h3>What does Over 2.5 goals mean?</h3>
+      <p>Over 2.5 goals means a match finishes with at least three total goals. For example, 2-1 and 3-0 are Over 2.5 results.</p>
+    </div>
+
+    <div class="seo-faq">
+      <h3>What does Under 2.5 goals mean?</h3>
+      <p>Under 2.5 goals means a match finishes with no more than two total goals. For example, 0-0, 1-0 and 1-1 are Under 2.5 results.</p>
+    </div>
+
+    <div class="seo-faq">
+      <h3>How does Browndy Predicts generate football predictions?</h3>
+      <p>Browndy Predicts uses available recent completed match results and a statistical Poisson model to estimate possible scores and match markets. Optional AI analysis and match research can provide additional information when available.</p>
+    </div>
+
+    <div class="seo-faq">
+      <h3>Are Browndy Predicts predictions guaranteed?</h3>
+      <p>No. Football predictions are estimates based on available information and statistical models. Actual match outcomes can be different.</p>
+    </div>
+
+    <div class="seo-faq">
+      <h3>What is a correct-score prediction?</h3>
+      <p>A correct-score prediction estimates the exact final score of a football match, such as 2-1 or 1-0. It is an estimate, not a guaranteed result.</p>
+    </div>
+
+    <div class="seo-faq">
+      <h3>What is double chance in football?</h3>
+      <p>Double chance combines two of the three possible match outcomes. 1X means home win or draw, X2 means away win or draw, and 12 means either team wins.</p>
+    </div>
+
+    <div class="seo-faq">
+      <h3>Does Browndy Predicts use AI?</h3>
+      <p>Yes. The app includes optional Gemini and Groq comparison features. AI analysis is not automatically run and depends on account access, server configuration and provider availability.</p>
+    </div>
+
+    <div class="seo-faq">
+      <h3>What happens when match data is unavailable?</h3>
+      <p>The app may show a low-data warning or report that a research section is unavailable. Missing information should not be interpreted as proof of a particular match outcome.</p>
+    </div>
+  </div>
+
+  <div class="seo-panel">
+    <h2>Responsible Use of Football Predictions</h2>
+    <p>Football predictions involve uncertainty. Statistical models and AI tools cannot know the future or guarantee a winning selection. Always make your own decisions and never risk money you cannot afford to lose.</p>
+    <p class="seo-disclaimer">Browndy Predicts provides football information and estimates, not guaranteed betting outcomes. Please gamble responsibly. For adults aged 21 and above only.</p>
+  </div>
+</section>
 
 <footer>© <span id="year"></span> Browndy Predicts. Predictions are estimates, not guarantees. Gamble responsibly.</footer>
 
