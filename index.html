@@ -3518,47 +3518,76 @@ function bpChooseDiverseCandidates(pool,limit,options={}){
   }
   return chosen;
 }
+function bpSelectAccumulator(pool,minCount,maxCount,targetMin,targetMax,options={}){
+  const minOdds=Number(options.minOdds)||1.05;
+  const maxOdds=Number(options.maxOdds)||4;
+  const minProbability=Number(options.minProbability)||0.08;
+  const candidates=pool.flatMap(f=>f.marketOptions.map(o=>({...f,...o,marketGroup:bpMarketGroup(o)})))
+    .filter(p=>p.estimatedOdds>=minOdds&&p.estimatedOdds<=maxOdds&&p.probability>=minProbability&&p.probability<1)
+    .sort((a,b)=>b.probability-a.probability);
+  const chosen=[],used=new Set(),groups={};
+  let combined=1;
+  while(chosen.length<maxCount){
+    const available=candidates.filter(p=>!used.has(p.id)&&(groups[p.marketGroup]||0)<Math.max(4,Math.ceil(maxCount/3)));
+    if(!available.length)break;
+    let pick=available.find(p=>combined*p.estimatedOdds<=targetMax);
+    if(!pick) break;
+    chosen.push(pick);used.add(pick.id);groups[pick.marketGroup]=(groups[pick.marketGroup]||0)+1;
+    combined*=pick.estimatedOdds;
+    if(chosen.length>=minCount&&combined>=targetMin)break;
+  }
+  return {picks:chosen,combined};
+}
 function bpGenerate(kind){
   if(!premiumAccessGranted){$("generatorStatus").textContent="An approved Premium account is required.";return;}
   if(!matches.length){$("generatorStatus").textContent="No upcoming fixtures are loaded. Open Matches and press Load matches first.";return;}
   const today=bpTodayKey();
-  let pool=bpAvailableFixtures(kind==="month"?30:1);
-  if(kind!=="month") pool=pool.filter(p=>bpTodayKey(p.date)===today);
-  if(!pool.length){$("generatorStatus").textContent=kind==="month"?"No eligible upcoming fixture with sufficient recent data was found in the next 30 days.":"No eligible fixtures with sufficient recent team data were found for today. Try again after loading today's fixtures.";$("generatorResults").classList.add("hidden");return;}
+  const range=(kind==="month"?30:(kind==="daily"?1:7));
+  let pool=bpAvailableFixtures(range);
+  if(kind==="daily") pool=pool.filter(p=>bpTodayKey(p.date)===today);
   pool.sort((a,b)=>b.confidence-a.confidence);
+  if(!pool.length){$("generatorStatus").textContent=kind==="month"?"No eligible upcoming fixtures with sufficient recent data were found across the next 30 days.":"No eligible upcoming fixtures with sufficient recent team data were found in the selected period. Load more fixtures and try again.";$("generatorResults").classList.add("hidden");return;}
   if(kind==="daily"){
     const chosen=bpChooseDiverseCandidates(pool,20,{maxPerGroup:6});
-    if(chosen.length<10){$("generatorStatus").textContent=`Only ${chosen.length} eligible matches are available today. Browndy will not invent extra fixtures.`;}
+    if(chosen.length<10) $("generatorStatus").textContent=`Only ${chosen.length} eligible matches are available today. Browndy will not invent extra fixtures.`;
     else $("generatorStatus").textContent="Today's daily slip is ready, with selections compared across different market types.";
-    bpRenderPicks("Daily AI Bet Slip",chosen,"Each fixture is matched to a selected market from BTTS Yes/No, Over/Under goals, Double Chance (1X, X2, 12) and Match Result. Available fixtures only; no matches are invented.");
+    bpRenderPicks("Daily AI Bet Slip",chosen,"Uses today's available fixtures and compares BTTS Yes/No, Over/Under goals, Double Chance and Match Result. No fixtures are invented.");
   }else if(kind==="low"){
-    const chosen=bpChooseDiverseCandidates(pool,10,{minOdds:1.15,maxOdds:4.5,maxPerGroup:4});
-    const total=chosen.reduce((v,p)=>v*p.estimatedOdds,1);
-    if(total<5||total>10.5){$("generatorStatus").textContent="Available fixtures and different market types did not produce a combination within the 5–10 target range.";return;}
-    $("generatorStatus").textContent="Low combined-odds selection generated after comparing different market types.";
-    bpRenderPicks("Low Stake Odds · Target 5–10",chosen,"Selections can include BTTS Yes/No, Over/Under goals, Double Chance (1X, X2, 12), and Home Win/Draw/Away Win. Combined odds are model-implied only, not live bookmaker prices.");
+    const result=bpSelectAccumulator(pool,10,15,5,10,{minOdds:1.05,maxOdds:1.55,minProbability:0.12});
+    const chosen=result.picks;
+    if(chosen.length<10||result.combined<5||result.combined>10){$("generatorStatus").textContent=`Only ${chosen.length} suitable selections were found across the next 7 days. At least 10 matches and combined model odds of 5.00–10.00 are required; no selections were fabricated.`;if(chosen.length)bpRenderPicks("Low Stake Odds · Target 5–10",chosen,"The available fixtures did not fully meet the requested minimum and odds target. Model estimates only.");else $("generatorResults").classList.add("hidden");return;}
+    $("generatorStatus").textContent=`Low Stake slip ready: ${chosen.length} matches selected across the next 7 days.`;
+    bpRenderPicks("Low Stake Odds · 10–15 Matches · Target 5–10",chosen,"Selections are drawn from the next 7 days and can include BTTS, Over/Under, Double Chance, Home Win, Draw and Away Win. Combined odds are model-implied, not live bookmaker prices.");
   }else if(kind==="high"){
-    const chosen=bpChooseDiverseCandidates(pool,15,{minOdds:1.5,maxOdds:30,maxPerGroup:6}).sort((a,b)=>a.probability-b.probability);
-    const total=chosen.reduce((v,p)=>v*p.estimatedOdds,1);
-    if(total<100||total>1000){$("generatorStatus").textContent="Today's available fixtures and different markets did not reach the 100–1,000 target. No selections were fabricated.";return;}
-    $("generatorStatus").textContent="High combined-odds selection generated from different available market types. This carries substantial risk.";
-    bpRenderPicks("High Stake Odds · Target 100–1,000",chosen,"Selections can include BTTS Yes/No, Over/Under goals, Double Chance (1X, X2, 12), and Home Win/Draw/Away Win. Very high combined odds have a low chance of all selections winning. These are model-implied estimates, not live bookmaker prices.");
+    const result=bpSelectAccumulator(pool,20,25,100,1000,{minOdds:1.12,maxOdds:3.5,minProbability:0.06});
+    const chosen=result.picks;
+    if(chosen.length<20||result.combined<100||result.combined>1000){$("generatorStatus").textContent=`Only ${chosen.length} suitable selections were found across the next 7 days. The high stake slip requires 20–25 matches and combined model odds of 100–1,000. No matches are invented.`;if(chosen.length)bpRenderPicks("High Stake Odds · Incomplete Target",chosen,"Available fixtures did not fully meet the requested match-count and odds targets. Very high accumulators carry substantial risk.");else $("generatorResults").classList.add("hidden");return;}
+    $("generatorStatus").textContent=`High Stake slip ready: ${chosen.length} matches selected across the next 7 days. This is a very high-risk accumulator.`;
+    bpRenderPicks("High Stake Odds · 20–25 Matches · Target 100–1,000",chosen,"Selections can include BTTS, Over/Under, Double Chance, Home Win, Draw and Away Win. Combined odds are model-implied only; this accumulator has a very low chance of all selections winning.");
   }else if(kind==="safe"){
-    const eligible=pool.filter(p=>p.games>=2);
-    const chosen=bpChooseDiverseCandidates(eligible,5,{minOdds:1.01,maxOdds:8,maxPerGroup:2}).filter(p=>p.probability>=0.50);
-    if(!chosen.length){$("generatorStatus").textContent="No selection across the available markets met the current probability threshold. Browndy will not label a weak pick as safe.";return;}
-    $("generatorStatus").textContent="Strongest available selections found across different market types. None is certain.";
-    bpRenderPicks("Strongest Available Predictions",chosen,"The generator compares BTTS Yes/No, Over/Under goals, Double Chance (1X, X2, 12), and Match Result. ‘Strongest’ means the highest eligible model estimates; it does not mean guaranteed.");
+    const result=bpSelectAccumulator(pool,1,25,3,20,{minOdds:1.08,maxOdds:2.2,minProbability:0.50});
+    const chosen=result.picks;
+    if(!chosen.length||result.combined<3||result.combined>20){$("generatorStatus").textContent="No combination across the available markets currently meets the safe-odds target of 3.00–20.00. ‘Safe’ does not mean guaranteed.";$("generatorResults").classList.add("hidden");return;}
+    $("generatorStatus").textContent=`Safe-odds selection generated with ${chosen.length} matches. No football bet is guaranteed.`;
+    bpRenderPicks("Safe Prediction · Combined Odds 3–20",chosen,"Any suitable number of matches may be selected to reach combined model odds between 3.00 and 20.00. ‘Safe’ is a label for the selected probability threshold, not a guarantee. Model-implied odds only.");
   }else if(kind==="month"){
     const candidates=pool.flatMap(f=>f.marketOptions.map(o=>({...f,...o,marketGroup:bpMarketGroup(o)})))
-      .filter(p=>p.probability>=0.50&&p.estimatedOdds<=8)
+      .filter(p=>p.probability>=0.25&&p.estimatedOdds<=8)
       .sort((a,b)=>b.probability-a.probability);
-    const chosen=candidates.slice(0,1);
-    if(!chosen.length){$("generatorStatus").textContent="No eligible monthly feature was found across the available markets and data.";return;}
-    $("generatorStatus").textContent="Monthly featured prediction selected after comparing all supported market types.";
-    bpRenderPicks("Prediction of the Month",chosen,"The featured selection is chosen from BTTS, Over/Under goals, Double Chance and Match Result markets. It is a statistical estimate, not a guaranteed result.");
+    const chosen=[],used=new Set(),groups={};
+    for(const p of candidates){
+      if(used.has(p.id))continue;
+      const group=p.marketGroup;
+      if((groups[group]||0)>=14)continue;
+      chosen.push(p);used.add(p.id);groups[group]=(groups[group]||0)+1;
+      if(chosen.length>=35)break;
+    }
+    if(chosen.length<30){$("generatorStatus").textContent=`Only ${chosen.length} eligible matches were found across the next 30 days. Prediction of the Month requires at least 30; load more upcoming fixtures. Browndy will not invent matches.`;if(chosen.length)bpRenderPicks("Prediction of the Month · Not Yet at 30 Matches",chosen,"This is a partial preview only. The monthly prediction is ready when at least 30 eligible real fixtures are available across the month.");else $("generatorResults").classList.add("hidden");return;}
+    $("generatorStatus").textContent=`Monthly accumulator ready with ${chosen.length} real fixtures selected across the next 30 days.`;
+    bpRenderPicks("Prediction of the Month · 30–35 Matches",chosen,"Combines eligible fixtures from today through the next 30 days, selecting from BTTS, Over/Under, Double Chance, Home Win, Draw and Away Win. This long accumulator is highly risky; no result is guaranteed. Model estimates only.");
   }
 }
+
 document.querySelectorAll("[data-generator]").forEach(b=>b.addEventListener("click",()=>bpGenerate(b.dataset.generator)));
 $("generatorResults").addEventListener("click",event=>{
   const b=event.target.closest("[data-generator-add]");if(!b)return;
