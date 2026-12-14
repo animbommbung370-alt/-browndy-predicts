@@ -425,8 +425,9 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 .bp-toast strong{display:block;margin-bottom:4px}
 .bp-toast span{font-size:12px;color:#d2f5e5}
 @keyframes bpToastIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
-.scroll-controls{position:fixed;right:12px;bottom:22px;z-index:500;display:grid;gap:8px}
-.scroll-controls button{width:43px;height:43px;padding:0;border-radius:50%;font-size:20px;background:#102c48;border:1px solid #64b5ff;box-shadow:0 5px 18px #0007;display:none}
+.scroll-controls{position:fixed;right:10px;bottom:calc(92px + env(safe-area-inset-bottom, 0px));z-index:10001;display:grid;gap:6px;pointer-events:none}
+.scroll-controls button{width:37px;height:37px;min-width:37px;padding:0;border-radius:50%;font-size:17px;line-height:1;background:#102c48;border:1px solid #64b5ff;box-shadow:0 5px 18px #0009;display:none;pointer-events:auto}
+@media(max-width:480px){.scroll-controls{right:9px;bottom:calc(96px + env(safe-area-inset-bottom, 0px))}.scroll-controls button{width:35px;height:35px;min-width:35px;font-size:16px}}
 .scroll-controls button.visible{display:block}
 @media(min-width:650px){.tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tool-card.wide{grid-column:1/-1}}
 
@@ -581,14 +582,14 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 <section id="tools" class="tabpage hidden">
 <div class="card">
   <h2>&#129520; Browndy AI Bet Generator</h2>
-  <p class="section-intro">Five daily prediction options built from the available fixtures and Browndy statistical model.</p>
+  <p class="section-intro">Five prediction options compare available fixtures across BTTS Yes/No, Over 0.5/1.5/2.5/3.5, Under 1.5/2.5/3.5, Double Chance (1X, X2, 12), and Home Win/Draw/Away Win.</p>
   <div class="daily-generator-intro"><strong>Daily fixture-powered generation</strong><br>Selections are generated from real upcoming fixtures loaded by Browndy. Combined odds shown by the generator are model-implied estimates, not live bookmaker prices. If the fixture list or recent team data is insufficient, the tool will say so.<br><button type="button" id="enableWinNotifications">Enable Match-Win Notifications</button><span id="notificationPermissionStatus" class="muted"> In-app win alerts are available while Browndy is open.</span></div>
   <div class="tool-grid">
-    <div class="tool-card"><h3>1. Daily AI Bet Slip</h3><p>Build a daily selection list from approximately 10–20 of today's available matches.</p><button type="button" data-generator="daily" class="primary">Generate Daily Bet Slip</button></div>
-    <div class="tool-card"><h3>2. Low Stake Odds</h3><p>Find a smaller combination targeting estimated combined odds around 5–10.</p><button type="button" data-generator="low">Generate Low Odds</button></div>
-    <div class="tool-card"><h3>3. High Stake Odds</h3><p>Build a much higher combined-odds combination, targeting approximately 100–1,000. Risk is substantially higher.</p><button type="button" data-generator="high">Generate High Odds</button></div>
+    <div class="tool-card"><h3>1. Daily AI Bet Slip</h3><p>Build a daily selection list from approximately 10–20 of today's available matches, comparing BTTS, Over/Under goals, Double Chance and match-result markets.</p><button type="button" data-generator="daily" class="primary">Generate Daily Bet Slip</button></div>
+    <div class="tool-card"><h3>2. Low Stake Odds</h3><p>Compare different markets to build a smaller combination targeting estimated combined odds around 5–10.</p><button type="button" data-generator="low">Generate Low Odds</button></div>
+    <div class="tool-card"><h3>3. High Stake Odds</h3><p>Compare different markets to build a high-risk combination targeting approximately 100–1,000. Risk is substantially higher.</p><button type="button" data-generator="high">Generate High Odds</button></div>
     <div class="tool-card"><h3>4. Sure Prediction</h3><p>Show the strongest available model selections for the day. No football prediction is certain.</p><button type="button" data-generator="safe">Find Strongest Picks</button></div>
-    <div class="tool-card wide"><h3>5. Prediction of the Month</h3><p>Feature the strongest eligible upcoming fixture in the next 30 days, based on available model confidence and data quality.</p><button type="button" data-generator="month">Generate Prediction of the Month</button></div>
+    <div class="tool-card wide"><h3>5. Prediction of the Month</h3><p>Feature the strongest eligible market selection from an upcoming fixture in the next 30 days, based on model probability and available data.</p><button type="button" data-generator="month">Generate Prediction of the Month</button></div>
   </div>
   <p id="generatorStatus" class="muted" aria-live="polite">Load matches to generate today's selections.</p>
   <div id="generatorResults" class="tool-output hidden" aria-live="polite"></div>
@@ -3406,20 +3407,65 @@ function bpTodayKey(value){
 function bpFixtureDate(m){return m?.utcDate || m?.date || m?.fixture?.date || "";}
 function bpFixtureTeams(m){return {home:teamName(m.homeTeam || m.home || m.teams?.home),away:teamName(m.awayTeam || m.away || m.teams?.away)};}
 function bpFixtureId(m){return String(m?.id ?? m?.fixture?.id ?? `${bpFixtureTeams(m).home}-${bpFixtureTeams(m).away}-${bpFixtureDate(m)}`);}
+function bpFixtureMarketOptions(pred){
+  const model=pred?.model||{};
+  const homeLambda=Number(model.homeGoals)||0;
+  const awayLambda=Number(model.awayGoals)||0;
+  if(!(homeLambda>0&&awayLambda>0)) return [];
+  const scores=[];
+  let total=0;
+  for(let h=0;h<=8;h++){
+    for(let a=0;a<=8;a++){
+      const probability=poisson(homeLambda,h)*poisson(awayLambda,a);
+      scores.push({h,a,probability});
+      total+=probability;
+    }
+  }
+  if(!(total>0)) return [];
+  const p={home:0,draw:0,away:0,bttsYes:0,bttsNo:0,over05:0,over15:0,over25:0,over35:0};
+  for(const score of scores){
+    const q=score.probability/total;
+    const goals=score.h+score.a;
+    if(score.h>score.a)p.home+=q;
+    else if(score.h===score.a)p.draw+=q;
+    else p.away+=q;
+    if(score.h>0&&score.a>0)p.bttsYes+=q;
+    if(goals>=1)p.over05+=q;
+    if(goals>=2)p.over15+=q;
+    if(goals>=3)p.over25+=q;
+    if(goals>=4)p.over35+=q;
+  }
+  p.bttsNo=1-p.bttsYes;
+  const options=[
+    {market:'Both Teams to Score',selection:'Yes',p:p.bttsYes},
+    {market:'Both Teams to Score',selection:'No',p:p.bttsNo},
+    {market:'Over 0.5 Goals',selection:'Over 0.5',p:p.over05},
+    {market:'Over 1.5 Goals',selection:'Over 1.5',p:p.over15},
+    {market:'Over 2.5 Goals',selection:'Over 2.5',p:p.over25},
+    {market:'Over 3.5 Goals',selection:'Over 3.5',p:p.over35},
+    {market:'Under 1.5 Goals',selection:'Under 1.5',p:1-p.over15},
+    {market:'Under 2.5 Goals',selection:'Under 2.5',p:1-p.over25},
+    {market:'Under 3.5 Goals',selection:'Under 3.5',p:1-p.over35},
+    {market:'Double Chance',selection:'1X (Home or Draw)',p:p.home+p.draw},
+    {market:'Double Chance',selection:'X2 (Draw or Away)',p:p.draw+p.away},
+    {market:'Double Chance',selection:'12 (Either Team Wins)',p:p.home+p.away},
+    {market:'Match Result',selection:'Home Win',p:p.home},
+    {market:'Match Result',selection:'Draw',p:p.draw},
+    {market:'Match Result',selection:'Away Win',p:p.away}
+  ];
+  return options.filter(x=>Number.isFinite(x.p)&&x.p>0.005&&x.p<0.9999)
+    .map(x=>({...x,probability:x.p,estimatedOdds:1/x.p}))
+    .sort((a,b)=>b.p-a.p);
+}
 function bpFixturePrediction(m){
   const t=bpFixtureTeams(m);
-  if(!t.home || !t.away || t.home==="Unknown" || t.away==="Unknown") return null;
+  if(!t.home || !t.away || t.home==='Unknown' || t.away==='Unknown') return null;
   const pred=makePrediction(t.home,t.away);
   const conf=confidenceForPrediction(pred);
-  const probs=pred.probabilities || {};
-  const options=[
-    {market:"Home win",selection:"Home win",p:Number(probs.home)||0},
-    {market:"Draw",selection:"Draw",p:Number(probs.draw)||0},
-    {market:"Away win",selection:"Away win",p:Number(probs.away)||0}
-  ].sort((a,b)=>b.p-a.p);
-  const best=options[0];
-  if(!best || best.p<=0) return null;
-  return {id:bpFixtureId(m),home:t.home,away:t.away,competition:competitionName(m),date:bpFixtureDate(m),prediction:pred,confidence:Number(conf.percent)||Math.round(best.p*100),games:Math.min(Number(pred.model.homeGamesUsed)||0,Number(pred.model.awayGamesUsed)||0),market:best.market,selection:best.selection,probability:best.p,estimatedOdds:1/best.p};
+  const marketOptions=bpFixtureMarketOptions(pred);
+  const best=marketOptions[0];
+  if(!best) return null;
+  return {id:bpFixtureId(m),home:t.home,away:t.away,competition:competitionName(m),date:bpFixtureDate(m),prediction:pred,confidence:Math.round(best.p*100),games:Math.min(Number(pred.model.homeGamesUsed)||0,Number(pred.model.awayGamesUsed)||0),market:best.market,selection:best.selection,probability:best.p,estimatedOdds:best.estimatedOdds,marketOptions};
 }
 function bpAvailableFixtures(rangeDays=1){
   const now=new Date();
@@ -3439,6 +3485,39 @@ function bpRenderPicks(title,picks,notice){
     `<p class="notice">${safe(notice || "Model estimates only. These are not live bookmaker odds or guaranteed outcomes.")}</p>`;
   window.bpLastGeneratedPicks=picks;
 }
+function bpMarketGroup(pick){
+  const market=String(pick.market||"").toLowerCase();
+  if(market.includes("both teams")) return "BTTS";
+  if(market.includes("over")||market.includes("under")||market.includes("goals")) return "Goals";
+  if(market.includes("double chance")) return "Double Chance";
+  return "Match Result";
+}
+function bpChooseDiverseCandidates(pool,limit,options={}){
+  const minOdds=Number(options.minOdds)||1.01;
+  const maxOdds=Number(options.maxOdds)||1000;
+  const maxPerGroup=Number(options.maxPerGroup)||Math.max(2,Math.ceil(limit/4));
+  const candidates=pool.flatMap(f=>f.marketOptions.map(o=>({...f,...o,marketGroup:bpMarketGroup(o)})))
+    .filter(p=>p.estimatedOdds>=minOdds&&p.estimatedOdds<=maxOdds&&p.probability>0&&p.probability<1);
+  const chosen=[],usedFixtures=new Set(),groupCounts={};
+  while(chosen.length<limit){
+    const available=candidates.filter(p=>!usedFixtures.has(p.id)&&(groupCounts[p.marketGroup]||0)<maxPerGroup);
+    if(!available.length) break;
+    available.sort((a,b)=>{
+      const countA=groupCounts[a.marketGroup]||0;
+      const countB=groupCounts[b.marketGroup]||0;
+      const bonusA=countA===0?0.14:countA===1?0.07:0;
+      const bonusB=countB===0?0.14:countB===1?0.07:0;
+      const scoreA=a.probability+bonusA;
+      const scoreB=b.probability+bonusB;
+      return scoreB-scoreA || b.probability-a.probability;
+    });
+    const pick=available[0];
+    chosen.push(pick);
+    usedFixtures.add(pick.id);
+    groupCounts[pick.marketGroup]=(groupCounts[pick.marketGroup]||0)+1;
+  }
+  return chosen;
+}
 function bpGenerate(kind){
   if(!premiumAccessGranted){$("generatorStatus").textContent="An approved Premium account is required.";return;}
   if(!matches.length){$("generatorStatus").textContent="No upcoming fixtures are loaded. Open Matches and press Load matches first.";return;}
@@ -3448,29 +3527,36 @@ function bpGenerate(kind){
   if(!pool.length){$("generatorStatus").textContent=kind==="month"?"No eligible upcoming fixture with sufficient recent data was found in the next 30 days.":"No eligible fixtures with sufficient recent team data were found for today. Try again after loading today's fixtures.";$("generatorResults").classList.add("hidden");return;}
   pool.sort((a,b)=>b.confidence-a.confidence);
   if(kind==="daily"){
-    const chosen=pool.slice(0,20);
+    const chosen=bpChooseDiverseCandidates(pool,20,{maxPerGroup:6});
     if(chosen.length<10){$("generatorStatus").textContent=`Only ${chosen.length} eligible matches are available today. Browndy will not invent extra fixtures.`;}
-    else $("generatorStatus").textContent="Today's daily slip is ready.";
-    bpRenderPicks("Daily AI Bet Slip",chosen,"This daily slip contains available fixtures only. If fewer than 10 qualified matches exist, the generator shows fewer rather than fabricating matches.");
+    else $("generatorStatus").textContent="Today's daily slip is ready, with selections compared across different market types.";
+    bpRenderPicks("Daily AI Bet Slip",chosen,"Each fixture is matched to a selected market from BTTS Yes/No, Over/Under goals, Double Chance (1X, X2, 12) and Match Result. Available fixtures only; no matches are invented.");
   }else if(kind==="low"){
-    let chosen=[],total=1;
-    for(const p of pool){if(chosen.length>=8)break;if(total*p.estimatedOdds<=10.5){chosen.push(p);total*=p.estimatedOdds;}if(total>=5)break;}
-    if(total<5){$("generatorStatus").textContent="Available fixtures did not produce a combination within the 5–10 target range.";return;}
-    $("generatorStatus").textContent="Low combined-odds selection generated.";bpRenderPicks("Low Stake Odds · Target 5–10",chosen,"Combined odds are model-implied only. No stake is automatically recommended.");
+    const chosen=bpChooseDiverseCandidates(pool,10,{minOdds:1.15,maxOdds:4.5,maxPerGroup:4});
+    const total=chosen.reduce((v,p)=>v*p.estimatedOdds,1);
+    if(total<5||total>10.5){$("generatorStatus").textContent="Available fixtures and different market types did not produce a combination within the 5–10 target range.";return;}
+    $("generatorStatus").textContent="Low combined-odds selection generated after comparing different market types.";
+    bpRenderPicks("Low Stake Odds · Target 5–10",chosen,"Selections can include BTTS Yes/No, Over/Under goals, Double Chance (1X, X2, 12), and Home Win/Draw/Away Win. Combined odds are model-implied only, not live bookmaker prices.");
   }else if(kind==="high"){
-    let chosen=[],total=1;
-    const sorted=[...pool].sort((a,b)=>a.probability-b.probability);
-    for(const p of sorted){if(chosen.length>=15)break;if(total*p.estimatedOdds<=1000){chosen.push(p);total*=p.estimatedOdds;}if(total>=100)break;}
-    if(total<100){$("generatorStatus").textContent="Today's available matches did not reach the 100–1,000 target. No selections were fabricated.";return;}
-    $("generatorStatus").textContent="High combined-odds selection generated. This carries substantial risk.";bpRenderPicks("High Stake Odds · Target 100–1,000",chosen,"Very high combined odds have a low chance of all selections winning. This is not a safe or guaranteed bet.");
+    const chosen=bpChooseDiverseCandidates(pool,15,{minOdds:1.5,maxOdds:30,maxPerGroup:6}).sort((a,b)=>a.probability-b.probability);
+    const total=chosen.reduce((v,p)=>v*p.estimatedOdds,1);
+    if(total<100||total>1000){$("generatorStatus").textContent="Today's available fixtures and different markets did not reach the 100–1,000 target. No selections were fabricated.";return;}
+    $("generatorStatus").textContent="High combined-odds selection generated from different available market types. This carries substantial risk.";
+    bpRenderPicks("High Stake Odds · Target 100–1,000",chosen,"Selections can include BTTS Yes/No, Over/Under goals, Double Chance (1X, X2, 12), and Home Win/Draw/Away Win. Very high combined odds have a low chance of all selections winning. These are model-implied estimates, not live bookmaker prices.");
   }else if(kind==="safe"){
-    const chosen=pool.filter(p=>p.confidence>=55).slice(0,5);
-    if(!chosen.length){$("generatorStatus").textContent="No selection met the current confidence threshold. Browndy will not label a weak pick as safe.";return;}
-    $("generatorStatus").textContent="Strongest available selections found. None is certain.";bpRenderPicks("Strongest Available Predictions",chosen,"The word strongest means highest model estimate among eligible fixtures; it does not mean sure or guaranteed.");
+    const eligible=pool.filter(p=>p.games>=2);
+    const chosen=bpChooseDiverseCandidates(eligible,5,{minOdds:1.01,maxOdds:8,maxPerGroup:2}).filter(p=>p.probability>=0.50);
+    if(!chosen.length){$("generatorStatus").textContent="No selection across the available markets met the current probability threshold. Browndy will not label a weak pick as safe.";return;}
+    $("generatorStatus").textContent="Strongest available selections found across different market types. None is certain.";
+    bpRenderPicks("Strongest Available Predictions",chosen,"The generator compares BTTS Yes/No, Over/Under goals, Double Chance (1X, X2, 12), and Match Result. ‘Strongest’ means the highest eligible model estimates; it does not mean guaranteed.");
   }else if(kind==="month"){
-    const chosen=pool.filter(p=>p.confidence>=50).sort((a,b)=>(b.confidence+(b.games*0.3))-(a.confidence+(a.games*0.3))).slice(0,1);
-    if(!chosen.length){$("generatorStatus").textContent="No eligible monthly feature was found from available fixtures and data.";return;}
-    $("generatorStatus").textContent="Monthly featured prediction selected from the next 30 days.";bpRenderPicks("Prediction of the Month",chosen,"This is a featured statistical selection, not a guaranteed result. It may change as new fixtures and team data become available.");
+    const candidates=pool.flatMap(f=>f.marketOptions.map(o=>({...f,...o,marketGroup:bpMarketGroup(o)})))
+      .filter(p=>p.probability>=0.50&&p.estimatedOdds<=8)
+      .sort((a,b)=>b.probability-a.probability);
+    const chosen=candidates.slice(0,1);
+    if(!chosen.length){$("generatorStatus").textContent="No eligible monthly feature was found across the available markets and data.";return;}
+    $("generatorStatus").textContent="Monthly featured prediction selected after comparing all supported market types.";
+    bpRenderPicks("Prediction of the Month",chosen,"The featured selection is chosen from BTTS, Over/Under goals, Double Chance and Match Result markets. It is a statistical estimate, not a guaranteed result.");
   }
 }
 document.querySelectorAll("[data-generator]").forEach(b=>b.addEventListener("click",()=>bpGenerate(b.dataset.generator)));
