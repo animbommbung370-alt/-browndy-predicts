@@ -47,6 +47,7 @@
       "@type": "WebSite",
       "@id": "https://browndy-predicts.pages.dev/#website",
       "name": "Browndy Predicts",
+      "alternateName": "Browndy",
       "url": "https://browndy-predicts.pages.dev/",
       "description": "Football fixtures, statistical predictions and AI-powered match analysis.",
       "inLanguage": "en"
@@ -400,6 +401,35 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
   .card{padding:21px}
   .seo-panel{padding:25px}
 }
+
+/* BROWNDY TOOLS, DAILY GENERATOR, NOTIFICATIONS AND SCROLL CONTROLS */
+.tool-grid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:14px}
+.tool-card{background:#091e32;border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.tool-card h3{font-size:15px;margin:0 0 7px;color:#9ed2ff}
+.tool-card p{font-size:12px;color:var(--muted);margin:5px 0 10px}
+.tool-card button{margin-top:9px}
+.tool-output{margin-top:11px;padding:11px;border:1px solid var(--line);border-radius:10px;background:#071a2b;font-size:13px;overflow-wrap:anywhere}
+.tool-output .pick-row{padding:9px 0;border-bottom:1px solid var(--line)}
+.tool-output .pick-row:last-child{border-bottom:0}
+.tool-fields{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.tool-fields label{min-width:0}
+.tool-fields input,.tool-fields select{padding:10px;font-size:13px}
+.daily-generator-intro{padding:12px;border:1px solid #3475ad;background:#102c48;border-radius:12px;font-size:13px}
+.daily-generator-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.daily-generator-actions button{flex:1 1 145px}
+.daily-pick{padding:12px;margin:9px 0;border:1px solid var(--line);border-radius:12px;background:#071a2b}
+.daily-pick strong{display:block;margin-bottom:5px}
+.daily-pick small{color:var(--muted)}
+.toast-stack{position:fixed;right:14px;top:14px;z-index:9999;display:grid;gap:9px;width:min(360px,calc(100vw - 28px));pointer-events:none}
+.bp-toast{pointer-events:auto;background:#103d30;border:1px solid #39c98a;border-left:4px solid #39c98a;color:#f4fff9;border-radius:13px;padding:13px 15px;box-shadow:0 12px 35px #0008;animation:bpToastIn .25s ease-out}
+.bp-toast strong{display:block;margin-bottom:4px}
+.bp-toast span{font-size:12px;color:#d2f5e5}
+@keyframes bpToastIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+.scroll-controls{position:fixed;right:12px;bottom:22px;z-index:500;display:grid;gap:8px}
+.scroll-controls button{width:43px;height:43px;padding:0;border-radius:50%;font-size:20px;background:#102c48;border:1px solid #64b5ff;box-shadow:0 5px 18px #0007;display:none}
+.scroll-controls button.visible{display:block}
+@media(min-width:650px){.tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tool-card.wide{grid-column:1/-1}}
+
 </style>
 </head>
 
@@ -423,6 +453,7 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
   <button class="tab" data-tab="analysis" type="button">&#128202; Analysis</button>
   <button class="tab" data-tab="betslip" type="button">&#129534; Bet Slip (0)</button>
   <button class="tab" data-tab="history" type="button">&#128193; My history</button>
+  <button class="tab" data-tab="tools" type="button">&#129520; Tools</button>
   <button class="tab" data-tab="premium" type="button">&#128081; Premium</button>
 </div>
 
@@ -546,6 +577,45 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 </div>
 </section>
 
+
+<section id="tools" class="tabpage hidden">
+<div class="card">
+  <h2>&#129520; Browndy AI Bet Generator</h2>
+  <p class="section-intro">Five daily prediction options built from the available fixtures and Browndy statistical model.</p>
+  <div class="daily-generator-intro"><strong>Daily fixture-powered generation</strong><br>Selections are generated from real upcoming fixtures loaded by Browndy. Combined odds shown by the generator are model-implied estimates, not live bookmaker prices. If the fixture list or recent team data is insufficient, the tool will say so.<br><button type="button" id="enableWinNotifications">Enable Match-Win Notifications</button><span id="notificationPermissionStatus" class="muted"> In-app win alerts are available while Browndy is open.</span></div>
+  <div class="tool-grid">
+    <div class="tool-card"><h3>1. Daily AI Bet Slip</h3><p>Build a daily selection list from approximately 10–20 of today's available matches.</p><button type="button" data-generator="daily" class="primary">Generate Daily Bet Slip</button></div>
+    <div class="tool-card"><h3>2. Low Stake Odds</h3><p>Find a smaller combination targeting estimated combined odds around 5–10.</p><button type="button" data-generator="low">Generate Low Odds</button></div>
+    <div class="tool-card"><h3>3. High Stake Odds</h3><p>Build a much higher combined-odds combination, targeting approximately 100–1,000. Risk is substantially higher.</p><button type="button" data-generator="high">Generate High Odds</button></div>
+    <div class="tool-card"><h3>4. Sure Prediction</h3><p>Show the strongest available model selections for the day. No football prediction is certain.</p><button type="button" data-generator="safe">Find Strongest Picks</button></div>
+    <div class="tool-card wide"><h3>5. Prediction of the Month</h3><p>Feature the strongest eligible upcoming fixture in the next 30 days, based on available model confidence and data quality.</p><button type="button" data-generator="month">Generate Prediction of the Month</button></div>
+  </div>
+  <p id="generatorStatus" class="muted" aria-live="polite">Load matches to generate today's selections.</p>
+  <div id="generatorResults" class="tool-output hidden" aria-live="polite"></div>
+  <p class="notice">The app does not have live bookmaker odds from the current fixture feed. Estimated odds are calculated as 1 divided by the model probability; verify real prices independently. High combined odds are unlikely to win. Nothing here is guaranteed.</p>
+</div>
+
+<div class="card" style="margin-top:15px">
+  <h2>&#129518; Odds &amp; Betting Calculators</h2>
+  <p class="section-intro">Use decimal odds and your own inputs. These calculators do not place bets or fetch bookmaker prices.</p>
+  <div class="tool-grid">
+    <div class="tool-card"><h3>Odds &amp; Implied Probability Converter</h3><div class="tool-fields"><label>Decimal odds<input id="oddsDecimal" type="number" min="1.01" step="0.01" value="2.00"></label><label>American odds<input id="oddsAmerican" type="text" value="+100"></label><label>Fractional odds<input id="oddsFractional" type="text" value="1/1"></label><label>Implied probability<input id="oddsProbability" type="text" readonly></label></div><button type="button" id="convertOdds">Convert Odds</button><div id="oddsOutput" class="tool-output" aria-live="polite">Enter decimal odds and convert.</div></div>
+    <div class="tool-card"><h3>Kelly Criterion Unit Sizing</h3><div class="tool-fields"><label>Bankroll (FCFA)<input id="kellyBankroll" type="number" min="0" value="100000"></label><label>Decimal odds<input id="kellyOdds" type="number" min="1.01" step="0.01" value="2.00"></label><label>Your estimated win probability (%)<input id="kellyProbability" type="number" min="0" max="100" value="55"></label><label>Kelly fraction<select id="kellyFraction"><option value="0.25">Quarter Kelly</option><option value="0.5">Half Kelly</option><option value="1">Full Kelly</option></select></label></div><button type="button" id="calculateKelly">Calculate Stake</button><div id="kellyOutput" class="tool-output" aria-live="polite"></div></div>
+    <div class="tool-card"><h3>Parlay &amp; Accumulator Multiplier</h3><label>Decimal odds, separated by commas<input id="parlayOdds" type="text" placeholder="1.50, 1.80, 2.00"></label><label>Stake (FCFA)<input id="parlayStake" type="number" min="0" value="1000"></label><button type="button" id="calculateParlay">Calculate Returns</button><div id="parlayOutput" class="tool-output" aria-live="polite"></div></div>
+    <div class="tool-card"><h3>EV+ Value Bet &amp; Edge Finder</h3><div class="tool-fields"><label>Bookmaker decimal odds<input id="evOdds" type="number" min="1.01" step="0.01" value="2.10"></label><label>Your estimated probability (%)<input id="evProbability" type="number" min="0" max="100" value="52"></label><label>Stake (FCFA)<input id="evStake" type="number" min="0" value="1000"></label></div><button type="button" id="calculateEV">Calculate Value &amp; EV</button><div id="evOutput" class="tool-output" aria-live="polite"></div></div>
+    <div class="tool-card"><h3>Arbitrage &amp; Hedge Calculator</h3><div class="tool-fields"><label>Outcome A odds<input id="arbA" type="number" min="1.01" step="0.01" value="2.10"></label><label>Outcome B odds<input id="arbB" type="number" min="1.01" step="0.01" value="2.10"></label><label>Total stake (FCFA)<input id="arbStake" type="number" min="0" value="10000"></label></div><button type="button" id="calculateArb">Check Two-Outcome Hedge</button><div id="arbOutput" class="tool-output" aria-live="polite"></div><p>Two-outcome illustration only. Three-way markets, fees, limits, void rules and changing odds can remove any apparent edge.</p></div>
+    <div class="tool-card"><h3>In-Play Hedge / Middle Lock</h3><div class="tool-fields"><label>Original stake (FCFA)<input id="hedgeStake" type="number" min="0" value="5000"></label><label>Original decimal odds<input id="hedgeOriginalOdds" type="number" min="1.01" step="0.01" value="3.00"></label><label>Opposite live odds<input id="hedgeLiveOdds" type="number" min="1.01" step="0.01" value="1.80"></label></div><button type="button" id="calculateHedge">Calculate Hedge Stake</button><div id="hedgeOutput" class="tool-output" aria-live="polite"></div><p>Illustrative hedge calculation only. Live odds may change before a stake is accepted.</p></div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:15px">
+  <h2>&#128247; AI Vision Mode – Scan Match</h2>
+  <p class="section-intro">Take or upload a screenshot of a match or bet slip. The selected image stays on your device in this preview; no automatic AI image analysis is claimed.</p>
+  <div class="tool-fields"><label>Take Photo<input id="visionCamera" type="file" accept="image/*" capture="environment"></label><label>Upload Photo<input id="visionUpload" type="file" accept="image/*"></label></div>
+  <div id="visionPreview" class="tool-output">No image selected.</div>
+</div>
+</section>
+
 <section id="history" class="tabpage hidden">
 <div class="card">
   <div class="row">
@@ -571,6 +641,11 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 </div>
 </section>
 </main>
+<div id="bpToastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+<div class="scroll-controls" aria-label="Page navigation">
+  <button id="scrollTopBtn" type="button" aria-label="Scroll to top" title="Go to top">&#8593;</button>
+  <button id="scrollBottomBtn" type="button" aria-label="Scroll to bottom" title="Go to bottom">&#8595;</button>
+</div>
 
 <!-- PUBLIC SEO CONTENT: visible to visitors and search engines -->
 <section class="seo-content" aria-label="Football predictions guide">
@@ -3321,6 +3396,122 @@ renderBetSlip();
 </script>
 
 <script>
+/* =========================
+   DAILY GENERATOR AND TOOLS
+   ========================= */
+function bpTodayKey(value){
+  const d=new Date(value || Date.now());
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+function bpFixtureDate(m){return m?.utcDate || m?.date || m?.fixture?.date || "";}
+function bpFixtureTeams(m){return {home:teamName(m.homeTeam || m.home || m.teams?.home),away:teamName(m.awayTeam || m.away || m.teams?.away)};}
+function bpFixtureId(m){return String(m?.id ?? m?.fixture?.id ?? `${bpFixtureTeams(m).home}-${bpFixtureTeams(m).away}-${bpFixtureDate(m)}`);}
+function bpFixturePrediction(m){
+  const t=bpFixtureTeams(m);
+  if(!t.home || !t.away || t.home==="Unknown" || t.away==="Unknown") return null;
+  const pred=makePrediction(t.home,t.away);
+  const conf=confidenceForPrediction(pred);
+  const probs=pred.probabilities || {};
+  const options=[
+    {market:"Home win",selection:"Home win",p:Number(probs.home)||0},
+    {market:"Draw",selection:"Draw",p:Number(probs.draw)||0},
+    {market:"Away win",selection:"Away win",p:Number(probs.away)||0}
+  ].sort((a,b)=>b.p-a.p);
+  const best=options[0];
+  if(!best || best.p<=0) return null;
+  return {id:bpFixtureId(m),home:t.home,away:t.away,competition:competitionName(m),date:bpFixtureDate(m),prediction:pred,confidence:Number(conf.percent)||Math.round(best.p*100),games:Math.min(Number(pred.model.homeGamesUsed)||0,Number(pred.model.awayGamesUsed)||0),market:best.market,selection:best.selection,probability:best.p,estimatedOdds:1/best.p};
+}
+function bpAvailableFixtures(rangeDays=1){
+  const now=new Date();
+  const end=new Date(now.getTime()+rangeDays*86400000);
+  return matches.filter(m=>{
+    if(isCompletedMatch(m)) return false;
+    const dt=new Date(bpFixtureDate(m));
+    return !Number.isNaN(dt.getTime()) && dt>=new Date(now.getTime()-30*60000) && dt<=end;
+  }).map(bpFixturePrediction).filter(Boolean).filter(x=>x.games>=2).sort((a,b)=>new Date(a.date)-new Date(b.date));
+}
+function bpRenderPicks(title,picks,notice){
+  const box=$("generatorResults");
+  box.classList.remove("hidden");
+  const combined=picks.reduce((v,p)=>v*p.estimatedOdds,1);
+  box.innerHTML=`<h3>${safe(title)}</h3><p>${picks.length} fixture(s) selected · Model-implied combined odds: <strong>${combined.toFixed(2)}</strong></p>`+
+    picks.map((p,i)=>`<div class="daily-pick"><strong>${i+1}. ${safe(p.home)} vs ${safe(p.away)}</strong><small>${safe(p.competition)} · ${safe(dateText(p.date))}</small><p>${safe(p.market)}: <strong>${safe(p.selection)}</strong></p><small>Model probability: ${Math.round(p.probability*100)}% · Estimated fair odds: ${p.estimatedOdds.toFixed(2)} · Recent data: ${p.games} matches per side</small><br><button type="button" data-generator-add="${safe(p.id)}">Add selection to My Bet Slip</button></div>`).join("")+
+    `<p class="notice">${safe(notice || "Model estimates only. These are not live bookmaker odds or guaranteed outcomes.")}</p>`;
+  window.bpLastGeneratedPicks=picks;
+}
+function bpGenerate(kind){
+  if(!premiumAccessGranted){$("generatorStatus").textContent="An approved Premium account is required.";return;}
+  if(!matches.length){$("generatorStatus").textContent="No upcoming fixtures are loaded. Open Matches and press Load matches first.";return;}
+  const today=bpTodayKey();
+  let pool=bpAvailableFixtures(kind==="month"?30:1);
+  if(kind!=="month") pool=pool.filter(p=>bpTodayKey(p.date)===today);
+  if(!pool.length){$("generatorStatus").textContent=kind==="month"?"No eligible upcoming fixture with sufficient recent data was found in the next 30 days.":"No eligible fixtures with sufficient recent team data were found for today. Try again after loading today's fixtures.";$("generatorResults").classList.add("hidden");return;}
+  pool.sort((a,b)=>b.confidence-a.confidence);
+  if(kind==="daily"){
+    const chosen=pool.slice(0,20);
+    if(chosen.length<10){$("generatorStatus").textContent=`Only ${chosen.length} eligible matches are available today. Browndy will not invent extra fixtures.`;}
+    else $("generatorStatus").textContent="Today's daily slip is ready.";
+    bpRenderPicks("Daily AI Bet Slip",chosen,"This daily slip contains available fixtures only. If fewer than 10 qualified matches exist, the generator shows fewer rather than fabricating matches.");
+  }else if(kind==="low"){
+    let chosen=[],total=1;
+    for(const p of pool){if(chosen.length>=8)break;if(total*p.estimatedOdds<=10.5){chosen.push(p);total*=p.estimatedOdds;}if(total>=5)break;}
+    if(total<5){$("generatorStatus").textContent="Available fixtures did not produce a combination within the 5–10 target range.";return;}
+    $("generatorStatus").textContent="Low combined-odds selection generated.";bpRenderPicks("Low Stake Odds · Target 5–10",chosen,"Combined odds are model-implied only. No stake is automatically recommended.");
+  }else if(kind==="high"){
+    let chosen=[],total=1;
+    const sorted=[...pool].sort((a,b)=>a.probability-b.probability);
+    for(const p of sorted){if(chosen.length>=15)break;if(total*p.estimatedOdds<=1000){chosen.push(p);total*=p.estimatedOdds;}if(total>=100)break;}
+    if(total<100){$("generatorStatus").textContent="Today's available matches did not reach the 100–1,000 target. No selections were fabricated.";return;}
+    $("generatorStatus").textContent="High combined-odds selection generated. This carries substantial risk.";bpRenderPicks("High Stake Odds · Target 100–1,000",chosen,"Very high combined odds have a low chance of all selections winning. This is not a safe or guaranteed bet.");
+  }else if(kind==="safe"){
+    const chosen=pool.filter(p=>p.confidence>=55).slice(0,5);
+    if(!chosen.length){$("generatorStatus").textContent="No selection met the current confidence threshold. Browndy will not label a weak pick as safe.";return;}
+    $("generatorStatus").textContent="Strongest available selections found. None is certain.";bpRenderPicks("Strongest Available Predictions",chosen,"The word strongest means highest model estimate among eligible fixtures; it does not mean sure or guaranteed.");
+  }else if(kind==="month"){
+    const chosen=pool.filter(p=>p.confidence>=50).sort((a,b)=>(b.confidence+(b.games*0.3))-(a.confidence+(a.games*0.3))).slice(0,1);
+    if(!chosen.length){$("generatorStatus").textContent="No eligible monthly feature was found from available fixtures and data.";return;}
+    $("generatorStatus").textContent="Monthly featured prediction selected from the next 30 days.";bpRenderPicks("Prediction of the Month",chosen,"This is a featured statistical selection, not a guaranteed result. It may change as new fixtures and team data become available.");
+  }
+}
+document.querySelectorAll("[data-generator]").forEach(b=>b.addEventListener("click",()=>bpGenerate(b.dataset.generator)));
+$("generatorResults").addEventListener("click",event=>{
+  const b=event.target.closest("[data-generator-add]");if(!b)return;
+  const p=(window.bpLastGeneratedPicks||[]).find(x=>x.id===b.dataset.generatorAdd);if(!p)return;
+  const slip=getBetSlip();
+  if(slip.some(x=>String(x.matchId||x.id)===p.id)){b.textContent="Already in Bet Slip";b.disabled=true;return;}
+  slip.push({id:`bp-${p.id}-${Date.now()}`,matchId:p.id,home:p.home,away:p.away,competition:p.competition,kickoff:p.date,market:p.market,selection:p.selection});
+  saveBetSlip(slip);renderBetSlip();b.textContent="Added to Bet Slip";b.disabled=true;
+});
+
+function bpNum(id){return Number($(id).value);}
+function bpMoney(n){return `${Number(n).toLocaleString(undefined,{maximumFractionDigits:2})} FCFA`;}
+$("convertOdds").addEventListener("click",()=>{const d=bpNum("oddsDecimal");if(!(d>1)){ $("oddsOutput").textContent="Enter decimal odds greater than 1.";return;}const prob=100/d;const american=d>=2?`+${Math.round((d-1)*100)}`:`-${Math.round(100/(d-1))}`;const frac=d-1;let best=[1,1,Infinity];for(let den=1;den<=100;den++){let num=Math.round(frac*den),err=Math.abs(num/den-frac);if(err<best[2])best=[num,den,err];}$("oddsAmerican").value=american;$("oddsFractional").value=`${best[0]}/${best[1]}`;$("oddsProbability").value=`${prob.toFixed(2)}%`;$("oddsOutput").textContent=`Implied probability: ${prob.toFixed(2)}%. This does not remove bookmaker margin.`;});
+$("calculateKelly").addEventListener("click",()=>{const bank=bpNum("kellyBankroll"),odds=bpNum("kellyOdds"),p=bpNum("kellyProbability")/100,f=bpNum("kellyFraction");if(!(bank>0&&odds>1&&p>0&&p<1)){ $("kellyOutput").textContent="Enter a positive bankroll, odds above 1 and probability between 0% and 100%.";return;}const b=odds-1,q=1-p;const full=(b*p-q)/b;const stake=Math.max(0,Math.min(1,full*f))*bank;$("kellyOutput").textContent=full<=0?"The supplied probability does not show a positive Kelly edge; suggested stake is 0 FCFA.":`Suggested fractional-Kelly stake: ${bpMoney(stake)} (${(stake/bank*100).toFixed(2)}% of bankroll). Kelly depends entirely on the accuracy of your probability estimate.`;});
+$("calculateParlay").addEventListener("click",()=>{const odds=$("parlayOdds").value.split(/[ ,;]+/).map(Number).filter(x=>Number.isFinite(x)&&x>1);const stake=bpNum("parlayStake");if(!odds.length||!(stake>0)){ $("parlayOutput").textContent="Enter one or more valid decimal odds and a positive stake.";return;}const total=odds.reduce((a,b)=>a*b,1);$("parlayOutput").textContent=`${odds.length} legs · Combined decimal odds: ${total.toFixed(3)} · Potential return: ${bpMoney(total*stake)} · Potential profit: ${bpMoney((total-1)*stake)} (before any applicable deductions).`;});
+$("calculateEV").addEventListener("click",()=>{const o=bpNum("evOdds"),p=bpNum("evProbability")/100,s=bpNum("evStake");if(!(o>1&&p>0&&p<1&&s>0)){ $("evOutput").textContent="Enter odds above 1, probability between 0% and 100%, and a positive stake.";return;}const ev=(p*o-1)*s,edge=p-(1/o);$("evOutput").textContent=`Estimated edge over implied probability: ${(edge*100).toFixed(2)} percentage points. Expected value: ${ev>=0?"+":""}${bpMoney(ev)} per supplied stake. ${ev>0?"Positive EV under your assumptions only.":"No positive expected value under your assumptions."} Your probability estimate may be wrong.`;});
+$("calculateArb").addEventListener("click",()=>{const a=bpNum("arbA"),b=bpNum("arbB"),s=bpNum("arbStake");if(!(a>1&&b>1&&s>0)){ $("arbOutput").textContent="Enter two odds above 1 and a positive total stake.";return;}const sum=1/a+1/b,sa=s*(1/a)/sum,sb=s*(1/b)/sum,ret=sa*a;$("arbOutput").textContent=sum<1?`Theoretical two-outcome arbitrage before costs: stake ${bpMoney(sa)} on A and ${bpMoney(sb)} on B. Equalised return: ${bpMoney(ret)}; theoretical profit: ${bpMoney(ret-s)} (${((1-sum)*100).toFixed(2)}% ROI). Fees, limits, voids, timing and execution can eliminate it.`:`No two-outcome arbitrage at these odds (implied probability sum ${(sum*100).toFixed(2)}%).`;});
+$("calculateHedge").addEventListener("click",()=>{const s=bpNum("hedgeStake"),o=bpNum("hedgeOriginalOdds"),l=bpNum("hedgeLiveOdds");if(!(s>0&&o>1&&l>1)){ $("hedgeOutput").textContent="Enter positive stake and odds above 1.";return;}const hedge=(s*o)/l;const net=s*o-s-hedge;$("hedgeOutput").textContent=`Illustrative hedge stake: ${bpMoney(hedge)}. If original selection wins, net before costs: ${bpMoney(s*o-s-hedge)}. If hedge side wins, net before costs: ${bpMoney(hedge*(l-1)-s)}. A middle is not guaranteed; settlement rules and live odds matter.`;});
+function bpPreviewFile(file){if(!file)return;if(!file.type.startsWith("image/")){$("visionPreview").textContent="Please choose an image file.";return;}const url=URL.createObjectURL(file);$("visionPreview").innerHTML=`<img src="${url}" alt="Selected match image preview" style="display:block;max-width:100%;max-height:420px;object-fit:contain;border-radius:10px"><p>${safe(file.name)}</p>`;}
+$("visionCamera").addEventListener("change",e=>bpPreviewFile(e.target.files[0]));$("visionUpload").addEventListener("change",e=>bpPreviewFile(e.target.files[0]));
+
+/* =========================
+   VERIFIED WIN NOTIFICATIONS
+   ========================= */
+function bpToast(title,message){const stack=$("bpToastStack");const el=document.createElement("div");el.className="bp-toast";const strong=document.createElement("strong");strong.textContent=title;const span=document.createElement("span");span.textContent=message;el.append(strong,span);stack.append(el);setTimeout(()=>el.remove(),7500);}
+function bpDing(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=new C();const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type="sine";osc.frequency.setValueAtTime(880,ctx.currentTime);osc.frequency.setValueAtTime(1174,ctx.currentTime+0.12);gain.gain.setValueAtTime(0.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(0.16,ctx.currentTime+0.02);gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.55);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+0.58);osc.onended=()=>ctx.close();}catch(e){}}
+function bpNotifyVerifiedWin(item){const key=`browndy_win_notified_${item.id}`;if(localStorage.getItem(key))return;const gradeResult=grade(item);if(!gradeResult)return;const wins=Object.entries(gradeResult).filter(([,won])=>won).map(([market])=>market);if(!wins.length)return;localStorage.setItem(key,"1");const msg=`${item.home} vs ${item.away} finished. Your ${wins[0]} prediction was correct.`;bpToast("Ding! Prediction Won!",msg);bpDing();if("Notification" in window&&Notification.permission==="granted"){try{new Notification("Browndy Predicts – Prediction Won!",{body:msg,icon:"/icons/icon.svg",tag:key});}catch(e){}}}
+function bpCheckWinNotifications(){if(!premiumAccessGranted)return;getHistory().filter(x=>x.actual&&x.resultSource==="official").forEach(bpNotifyVerifiedWin);}
+window.addEventListener("browndy:access-changed",()=>setTimeout(bpCheckWinNotifications,800));
+$("enableWinNotifications").addEventListener("click",async()=>{if(!("Notification" in window)){$("notificationPermissionStatus").textContent="This browser does not support system notifications; in-app alerts will still work.";return;}try{const permission=await Notification.requestPermission();$("notificationPermissionStatus").textContent=permission==="granted"?"System notifications enabled.":permission==="denied"?"System notifications are blocked in browser settings; in-app alerts remain available.":"Permission was not granted; in-app alerts remain available.";}catch(e){$("notificationPermissionStatus").textContent="System notification permission is unavailable; in-app alerts remain available.";}});
+const bpOriginalSyncOfficialResults=syncOfficialResults;
+syncOfficialResults=function(){const changed=bpOriginalSyncOfficialResults();if(changed)setTimeout(bpCheckWinNotifications,250);else bpCheckWinNotifications();return changed;};
+
+/* Floating scroll arrows work with touch, mouse and keyboard. */
+function bpUpdateScrollButtons(){const top=$("scrollTopBtn"),bottom=$("scrollBottomBtn");if(!top||!bottom)return;top.classList.toggle("visible",window.scrollY>180);bottom.classList.toggle("visible",window.innerHeight+window.scrollY<document.documentElement.scrollHeight-180);}
+$("scrollTopBtn").addEventListener("click",()=>window.scrollTo({top:0,behavior:"smooth"}));$("scrollBottomBtn").addEventListener("click",()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:"smooth"}));window.addEventListener("scroll",bpUpdateScrollButtons,{passive:true});window.addEventListener("resize",bpUpdateScrollButtons);window.addEventListener("load",bpUpdateScrollButtons);setTimeout(bpUpdateScrollButtons,500);
+</script>
+
+<script>
 $("shareAppBtn").addEventListener("click",async()=>{
   const shareData={
     title:"Browndy Predicts",
@@ -3346,6 +3537,9 @@ $("shareAppBtn").addEventListener("click",async()=>{
 </script>
 
 <script>
+/* Refresh official scores periodically while the approved app is open. */
+setInterval(()=>{if(premiumAccessGranted && navigator.onLine)loadMatches();},10*60*1000);
+
 if("serviceWorker" in navigator){
   window.addEventListener("load",()=>{
     navigator.serviceWorker.register("/sw.js")
