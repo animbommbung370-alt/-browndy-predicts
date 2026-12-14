@@ -2,8 +2,8 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta name="google-site-verification" content="xHO8_WL3RPFVmOZmPH5ZhcN1aYIMPXCeH7LnEXp_jGk">
 <meta charset="utf-8">
+<meta name="google-site-verification" content="xHO8_WL3RPFVmOZmPH5ZhcN1aYIMPXCeH7LnEXp_jGk">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 
 <title>Browndy Predicts | AI Football Predictions &amp; Match Analysis</title>
@@ -58,6 +58,19 @@
       "url": "https://browndy-predicts.pages.dev/"
     },
     {
+      "@type": "WebPage",
+      "@id": "https://browndy-predicts.pages.dev/#webpage",
+      "url": "https://browndy-predicts.pages.dev/",
+      "name": "Browndy Predicts | AI Football Predictions & Match Analysis",
+      "isPartOf": {
+        "@id": "https://browndy-predicts.pages.dev/#website"
+      },
+      "about": {
+        "@id": "https://browndy-predicts.pages.dev/#organization"
+      },
+      "inLanguage": "en"
+    },
+    {
       "@type": "FAQPage",
       "@id": "https://browndy-predicts.pages.dev/#faq",
       "mainEntity": [
@@ -79,10 +92,18 @@
         },
         {
           "@type": "Question",
-          "name": "What does Over/Under 2.5 goals mean?",
+          "name": "What does Over 2.5 goals mean?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Over 2.5 goals means a match finishes with at least three total goals. Under 2.5 goals means the match finishes with no more than two total goals."
+            "text": "Over 2.5 goals means a match finishes with at least three total goals. For example, 2-1 and 3-0 are Over 2.5 results."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What does Under 2.5 goals mean?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Under 2.5 goals means a match finishes with no more than two total goals. For example, 0-0, 1-0 and 1-1 are Under 2.5 results."
           }
         },
         {
@@ -98,7 +119,7 @@
           "name": "Are Browndy Predicts predictions guaranteed?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. Football predictions are estimates based on available information and statistical models. They are not guaranteed results, and actual match outcomes can be different."
+            "text": "No. Football predictions are estimates based on available information and statistical models. Actual match outcomes can be different."
           }
         },
         {
@@ -115,6 +136,22 @@
           "acceptedAnswer": {
             "@type": "Answer",
             "text": "Double chance combines two of the three possible match outcomes. 1X means home win or draw, X2 means away win or draw, and 12 means either team wins."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Browndy Predicts use AI?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. The app includes optional Gemini and Groq comparison features. AI analysis is not automatically run and depends on account access, server configuration and provider availability."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What happens when match data is unavailable?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The app may show a low-data warning or report that a research section is unavailable. Missing information should not be interpreted as proof of a particular match outcome."
           }
         }
       ]
@@ -331,6 +368,16 @@ input:focus,select:focus{outline:2px solid var(--accent);border-color:var(--acce
   text-decoration:underline;
   text-underline-offset:3px
 }
+.seo-topic-links{
+  display:flex;
+  flex-wrap:wrap;
+  gap:9px 16px;
+  margin-top:15px;
+  padding-top:13px;
+  border-top:1px solid var(--line);
+  font-size:13px
+}
+.seo-topic-links a{font-weight:750}
 .seo-faq{
   border-top:1px solid var(--line);
   padding:13px 0
@@ -358,25 +405,25 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 
 <body>
 <header>
-  <div class="brand">â½ FOOTBALL INTELLIGENCE â¢ MATCH ANALYSIS</div>
+  <div class="brand">&#9917; FOOTBALL INTELLIGENCE &#8226; MATCH ANALYSIS</div>
   <div class="hero">
     <span class="hero-label">WELCOME TO BROWNDY PREDICTS</span>
     <h1>SEE THE GAME <span>DIFFERENTLY.</span></h1>
-    <p class="hero-description">Football intelligence meets match analysis. Explore upcoming fixtures, statistics, predictions, AI-powered insights and match markets â all in one place.</p>
-    <p class="responsible-note">â ï¸ Please gamble responsibly. Do not bet more than you can afford to lose.</p>
+    <p class="hero-description">Football intelligence meets match analysis. Explore upcoming fixtures, statistics, predictions, AI-powered insights and match markets &#8212; all in one place.</p>
+    <p class="responsible-note">&#9888;&#65039; Please gamble responsibly. Do not bet more than you can afford to lose.</p>
     <div class="hero-buttons">
-      <button id="shareAppBtn" class="primary" type="button">ð² Share Browndy Predicts</button>
+      <button id="shareAppBtn" class="primary" type="button">&#128242; Share Browndy Predicts</button>
     </div>
   </div>
 </header>
 
 <main>
 <div class="tabs">
-  <button class="tab active" data-tab="matches" type="button">â½ Matches</button>
-  <button class="tab" data-tab="analysis" type="button">ð Analysis</button>
-  <button class="tab" data-tab="betslip" type="button">ð§¾ Bet Slip (0)</button>
-  <button class="tab" data-tab="history" type="button">ð My history</button>
-  <button class="tab" data-tab="premium" type="button">ð Premium</button>
+  <button class="tab active" data-tab="matches" type="button">&#9917; Matches</button>
+  <button class="tab" data-tab="analysis" type="button">&#128202; Analysis</button>
+  <button class="tab" data-tab="betslip" type="button">&#129534; Bet Slip (0)</button>
+  <button class="tab" data-tab="history" type="button">&#128193; My history</button>
+  <button class="tab" data-tab="premium" type="button">&#128081; Premium</button>
 </div>
 
 <section id="matches" class="tabpage">
@@ -391,7 +438,7 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
   </div>
 
   <div class="search-wrap">
-    <input id="matchSearch" type="search" placeholder="ð Search a team or match..." autocomplete="off" aria-label="Search matches">
+    <input id="matchSearch" type="search" placeholder="&#128270; Search a team or match..." autocomplete="off" aria-label="Search matches">
     <p class="search-hint">Search using the home team or away team name.</p>
   </div>
 
@@ -427,9 +474,9 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
   </div>
 
   <p><button id="analyse" class="primary" type="button">Generate statistical prediction</button></p>
-  <p><button id="runAI" type="button">ð¤ Run Gemini + Groq comparison</button></p>
-  <p><button id="deepResearch" type="button">ð Run Deep Research</button></p>
-  <p><button id="finalVerdict" class="primary" type="button">ð GENERATE FINAL VERDICT</button></p>
+  <p><button id="runAI" type="button">&#129302; Run Gemini + Groq comparison</button></p>
+  <p><button id="deepResearch" type="button">&#128270; Run Deep Research</button></p>
+  <p><button id="finalVerdict" class="primary" type="button">&#127942; GENERATE FINAL VERDICT</button></p>
 
   <p class="notice">Final Verdict runs the statistical model, Gemini, Groq and Deep Research after one confirmation. Deep Research may use up to six API requests. Saved research may reduce the number of new requests. AI and research availability depends on your server configuration, provider limits and match data.</p>
 
@@ -438,13 +485,13 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
   <div id="geminiBox" class="ai-box hidden"></div>
 
   <div id="researchBox" class="ai-box hidden">
-    <h3>ð Deep Match Research</h3>
+    <h3>&#128270; Deep Match Research</h3>
     <p id="researchStatus" class="research-status">Research has not started.</p>
     <div id="researchResults"></div>
   </div>
 
   <div id="finalVerdictBox" class="final-verdict-card hidden">
-    <h3>ð Browndy Final Verdict</h3>
+    <h3>&#127942; Browndy Final Verdict</h3>
     <div id="finalVerdictResults"></div>
   </div>
 
@@ -471,7 +518,7 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 
 <section id="betslip" class="tabpage hidden">
 <div class="card">
-  <h2>ð§¾ My Bet Slip</h2>
+  <h2>&#129534; My Bet Slip</h2>
   <p class="section-intro">Combine selections from different matches in one place.</p>
 
   <label>
@@ -513,7 +560,7 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 
 <section id="premium" class="tabpage hidden">
 <div class="card">
-  <h2>ð Premium plan</h2>
+  <h2>&#128081; Premium plan</h2>
   <p class="section-intro">Premium subscription information.</p>
   <div class="results">
     <div class="metric"><small>Monthly subscription</small><strong>5,000 FCFA</strong></div>
@@ -527,13 +574,21 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 
 <!-- PUBLIC SEO CONTENT: visible to visitors and search engines -->
 <section class="seo-content" aria-label="Football predictions guide">
-  <div class="seo-panel">
+  <div class="seo-panel" id="football-predictions">
     <h2>Football Predictions and Match Analysis</h2>
     <p>Browndy Predicts is a football match analysis platform designed to help visitors explore fixtures, review available match information and understand possible football outcomes. The platform combines statistical estimates with optional AI-assisted insights and match research when those services are available.</p>
     <p>Football matches can be unpredictable. Our predictions are intended as information for match analysis, not as promises of results. You can explore different football markets, including Both Teams To Score, Over/Under goals, correct scores and double chance.</p>
+    <nav class="seo-topic-links" aria-label="Football prediction topics">
+      <a href="#btts-predictions">BTTS predictions</a>
+      <a href="#over-under-goals">Over/Under goals</a>
+      <a href="#correct-score-predictions">Correct score predictions</a>
+      <a href="#double-chance-predictions">Double chance predictions</a>
+      <a href="#how-predictions-work">How predictions work</a>
+      <a href="#football-prediction-faq">Football prediction FAQs</a>
+    </nav>
   </div>
 
-  <div class="seo-panel">
+  <div class="seo-panel" id="btts-predictions">
     <h2>What Does BTTS Mean in Football?</h2>
     <p>BTTS stands for <strong>Both Teams To Score</strong>. It is a football market that considers whether both teams will score at least one goal during a match.</p>
 
@@ -546,7 +601,7 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
     <p>When analysing BTTS, useful factors can include each team's recent scoring record, goals conceded, home and away performance and the availability of reliable match data. Browndy Predicts provides a BTTS estimate as part of its statistical match analysis.</p>
   </div>
 
-  <div class="seo-panel">
+  <div class="seo-panel" id="over-under-goals">
     <h2>Over and Under Goals Predictions</h2>
     <p>Over/Under goals markets estimate the total number of goals scored by both teams in a football match. The 2.5-goal line is a commonly used example.</p>
 
@@ -559,30 +614,30 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
     <p>Goal analysis can consider recent goals scored and conceded by both teams. Browndy Predicts uses available completed match results to estimate goal probabilities. Missing or limited data can affect the reliability of an estimate.</p>
   </div>
 
-  <div class="seo-panel">
+  <div class="seo-panel" id="correct-score-predictions">
     <h2>Correct Score Football Predictions</h2>
     <p>A correct-score prediction estimates the exact final score of a football match. Examples include 1-0, 1-1, 2-1 and 0-2.</p>
     <p>Correct-score markets are particularly difficult to predict because many different scorelines are possible. Browndy Predicts uses a statistical Poisson model to estimate possible score probabilities based on available scoring information.</p>
     <p>The score displayed by the model is its most likely estimate within the model's calculations. It should not be treated as a certain result or as a guarantee of the actual final score.</p>
   </div>
 
-  <div class="seo-panel">
+  <div class="seo-panel" id="double-chance-predictions">
     <h2>Double Chance Predictions Explained</h2>
     <p>Double chance combines two of the three basic football match outcomes: home win, draw and away win.</p>
 
-    <h3>1X â Home Win or Draw</h3>
+    <h3>1X &#8212; Home Win or Draw</h3>
     <p>This selection covers a home-team victory or a draw.</p>
 
-    <h3>X2 â Away Win or Draw</h3>
+    <h3>X2 &#8212; Away Win or Draw</h3>
     <p>This selection covers an away-team victory or a draw.</p>
 
-    <h3>12 â Either Team to Win</h3>
+    <h3>12 &#8212; Either Team to Win</h3>
     <p>This selection covers a home-team or away-team victory. A draw is excluded.</p>
 
     <p>These descriptions explain the market terms. They do not indicate that any particular selection is guaranteed to succeed.</p>
   </div>
 
-  <div class="seo-panel">
+  <div class="seo-panel" id="how-predictions-work">
     <h2>How Browndy Predicts Analyses Football Matches</h2>
     <p>Browndy Predicts uses a statistical approach to estimate possible football outcomes. The model reviews available recent completed match results and estimates the scoring rates of the home and away teams.</p>
 
@@ -604,7 +659,7 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
     <p>For a detailed explanation of the app's analysis features, open the <strong>Analysis</strong> tab above.</p>
   </div>
 
-  <div class="seo-panel">
+  <div class="seo-panel" id="football-prediction-faq">
     <h2>Frequently Asked Questions About Football Predictions</h2>
 
     <div class="seo-faq">
@@ -665,7 +720,7 @@ footer{max-width:1050px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
   </div>
 </section>
 
-<footer>Â© <span id="year"></span> Browndy Predicts. Predictions are estimates, not guarantees. Gamble responsibly.</footer>
+<footer>&#169; <span id="year"></span> Browndy Predicts. Predictions are estimates, not guarantees. Gamble responsibly.</footer>
 
 <script src="/account.js"></script>
 
@@ -856,7 +911,7 @@ function slipAddButtons(prediction){
 
   return `
     <div class="slip-add-area">
-      <strong>ð§¾ Add predictions to Bet Slip</strong>
+      <strong>\u{1F9FE} Add predictions to Bet Slip</strong>
       <p class="muted">Choose a market to add it to your slip.</p>
       ${markets.map(item=>`
         <button type="button"
@@ -929,7 +984,7 @@ function renderBetSlip(){
     `${items.length} selection${items.length===1?"":"s"} added.`;
 
   const tab=document.querySelector('[data-tab="betslip"]');
-  if(tab) tab.textContent=`ð§¾ Bet Slip (${items.length})`;
+  if(tab) tab.textContent=`\u{1F9FE} Bet Slip (${items.length})`;
 
   $("betSlipList").innerHTML=items.length
     ? items.map(item=>`
@@ -1144,7 +1199,7 @@ function matchCard(match,index,isRecent=false){
   const away=teamName(match.awayTeam);
   const score=matchScore(match);
   const result=score ? `${score.home} - ${score.away}` : "Score unavailable";
-  const status=isRecent ? `Finished Â· ${result}` : dateText(match.utcDate || match.date);
+  const status=isRecent ? `Finished \u{B7} ${result}` : dateText(match.utcDate || match.date);
 
   let ratingHTML="";
   if(!isRecent){
@@ -1152,9 +1207,9 @@ function matchCard(match,index,isRecent=false){
     const confidence=confidenceForPrediction(prediction);
     ratingHTML=`
       <span class="match-rating">
-        <span>Model rating Â· ${safe(confidence.outcome)}</span>
+        <span>Model rating \u{B7} ${safe(confidence.outcome)}</span>
         <strong class="rating-value ${ratingClass(confidence.rating)}">
-          ${confidence.percent}% Â· ${confidence.rating}
+          ${confidence.percent}% \u{B7} ${confidence.rating}
         </strong>
       </span>`;
   }
@@ -1168,7 +1223,7 @@ function matchCard(match,index,isRecent=false){
         <strong>${safe(away)}</strong>
         ${crest(match.awayTeam,match.awayCrest)}
       </span>
-      <span class="match-info">${safe(competitionName(match))} Â· ${safe(status)}</span>
+      <span class="match-info">${safe(competitionName(match))} \u{B7} ${safe(status)}</span>
       ${ratingHTML}
     </button>`;
 }
@@ -1361,13 +1416,13 @@ async function loadMatches(){
         : "previously";
 
       $("feedStatus").innerHTML=
-        `<span class="offline-label">OFFLINE MODE</span> Â· Showing saved fixtures from ${safe(savedDate)}.`;
+        `<span class="offline-label">OFFLINE MODE</span> \u{B7} Showing saved fixtures from ${safe(savedDate)}.`;
 
       syncOfficialResults();
 
     }else{
       $("feedStatus").innerHTML=
-        "<span class='offline-label'>OFFLINE MODE</span> Â· No saved fixtures yet. Connect to the internet and load matches once.";
+        "<span class='offline-label'>OFFLINE MODE</span> \u{B7} No saved fixtures yet. Connect to the internet and load matches once.";
 
       matches=[];
       recentMatches=[];
@@ -1384,7 +1439,7 @@ async function loadMatches(){
 window.addEventListener("offline",()=>{
   if(!premiumAccessGranted) return;
   $("feedStatus").innerHTML=
-    "<span class='offline-label'>OFFLINE MODE</span> Â· Your saved fixtures and device history remain available.";
+    "<span class='offline-label'>OFFLINE MODE</span> \u{B7} Your saved fixtures and device history remain available.";
 });
 
 window.addEventListener("online",()=>{
@@ -1575,7 +1630,7 @@ function showPrediction(prediction){
 
   $("prediction").innerHTML=`
     <div class="metric confidence-card">
-      <small>Prediction confidence Â· ${safe(confidence.outcome)}</small>
+      <small>Prediction confidence \u{B7} ${safe(confidence.outcome)}</small>
       <strong>${confidence.percent}%</strong>
       <div class="confidence-bar">
         <div class="confidence-fill" style="width:${confidence.percent}%"></div>
@@ -1841,19 +1896,19 @@ function renderHistoricalForm(home,away){
 
   return `
     <div class="research-section">
-      <h3>ð Recent historical form and goals</h3>
+      <h3>\u{1F4DA} Recent historical form and goals</h3>
       ${summaries.map(item=>`
         <p><strong>${safe(item.team)}</strong></p>
         <p>Matches found: ${item.games}</p>
-        <p>Wins: ${item.wins} Â· Draws: ${item.draws} Â· Losses: ${item.losses}</p>
-        <p>Goals scored: ${item.goalsFor} Â· Goals conceded: ${item.goalsAgainst}</p>
+        <p>Wins: ${item.wins} \u{B7} Draws: ${item.draws} \u{B7} Losses: ${item.losses}</p>
+        <p>Goals scored: ${item.goalsFor} \u{B7} Goals conceded: ${item.goalsAgainst}</p>
         <p>Average goals scored: ${safe(item.averageScored)}</p>
         <p>Average goals conceded: ${safe(item.averageConceded)}</p>
         <p>Recent results: ${
           item.records.length
             ? item.records.map(game=>
                 `${safe(game.outcome)} (${safe(game.score)} vs ${safe(game.opponent)})`
-              ).join(" Â· ")
+              ).join(" \u{B7} ")
             : "No recent completed results were supplied."
         }</p>
       `).join("<hr>")}
@@ -1929,9 +1984,9 @@ function researchSectionSummary(section,items){
         return `
           <p>
             <strong>${safe(event.time?.elapsed ?? "?")}'</strong>
-            Â· ${safe(team)}
-            Â· ${safe(detail)}
-            Â· ${safe(player)}
+            \u{B7} ${safe(team)}
+            \u{B7} ${safe(detail)}
+            \u{B7} ${safe(player)}
             ${String(event.type || "").toLowerCase().includes("goal")
               ? `<br>Assist: ${safe(assist)}`
               : ""}
@@ -1961,8 +2016,8 @@ function researchSectionSummary(section,items){
   if(section==="injuries"){
     return items.map(item=>`
       <p><strong>${safe(item.player?.name || "Player unavailable")}</strong>
-      Â· ${safe(item.team?.name || "Team unavailable")}
-      Â· ${safe(item.player?.type || item.player?.reason || "Reason unavailable")}</p>
+      \u{B7} ${safe(item.team?.name || "Team unavailable")}
+      \u{B7} ${safe(item.player?.type || item.player?.reason || "Reason unavailable")}</p>
     `).join("");
   }
 
@@ -1991,7 +2046,7 @@ function renderResearchSection(section,items,unavailableReason="",fromCache=fals
 
   return `
     <div class="research-section">
-      <h3>${safe(label)} ${fromCache ? "Â· Saved result" : ""}</h3>
+      <h3>${safe(label)} ${fromCache ? "\u{B7} Saved result" : ""}</h3>
       ${researchSectionSummary(section,items)}
       <details>
         <summary>View raw research data</summary>
@@ -2935,7 +2990,7 @@ async function generateFinalVerdict(){
     let overallStatus="Combined verdict generated using the statistical model and available AI results.";
 
     if(aiSuccessCount===0){
-      overallStatus="Statistical baseline only â AI unavailable. The verdict uses the statistical model because no AI provider supplied a usable response.";
+      overallStatus="Statistical baseline only \u{2014} AI unavailable. The verdict uses the statistical model because no AI provider supplied a usable response.";
     }else if(aiSuccessCount===1){
       overallStatus="Combined verdict uses the statistical model and one responding AI provider. The other AI provider was unavailable or returned no usable prediction.";
     }else{
@@ -2962,7 +3017,7 @@ async function generateFinalVerdict(){
 
     $("finalVerdictResults").innerHTML=`
       <p><strong>${safe(home)} vs ${safe(away)}</strong></p>
-      <p class="muted">${safe($("competition").value.trim() || "Football")} Â· ${safe($("kickoff").value ? dateText($("kickoff").value) : "Date not supplied")}</p>
+      <p class="muted">${safe($("competition").value.trim() || "Football")} \u{B7} ${safe($("kickoff").value ? dateText($("kickoff").value) : "Date not supplied")}</p>
 
       <div class="verdict-status ${aiSuccessCount>0?"ok":"wait"}">
         <strong>Overall status</strong>
@@ -2970,7 +3025,7 @@ async function generateFinalVerdict(){
       </div>
 
       <div class="metric confidence-card">
-        <small>Statistical confidence Â· ${safe(confidence.outcome)}</small>
+        <small>Statistical confidence \u{B7} ${safe(confidence.outcome)}</small>
         <strong>${confidence.percent}%</strong>
         <div class="confidence-bar">
           <div class="confidence-fill" style="width:${confidence.percent}%"></div>
